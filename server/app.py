@@ -4,23 +4,25 @@ import json
 import os
 import secrets
 import socket
+import threading
 import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import db
+from server import audio, db, live
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
 MAX_AVATAR = 2 * 1024 * 1024
+MAX_LIVE = 640_000  # 20 seconds of sound
 DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
@@ -31,6 +33,7 @@ Portrait = Annotated[int, Form(ge=0, le=99)]
 @asynccontextmanager
 async def lifespan(_):
     db.prepare()
+    threading.Thread(target=audio.resume_unfinished, daemon=True).start()
     yield
 
 
@@ -255,13 +258,19 @@ def add_member(con, conversation, choice):
 
 def conversation_json(con, device, c):
     members = con.execute(
-        """SELECT p.*, m.id AS member_id, m.joined_at, m.status FROM members m JOIN people p ON p.id = m.person_id
+        """SELECT p.*, m.id AS member_id, m.joined_at, r.id AS recording_id, r.status AS recording_status,
+             r.duration_sec, r.error FROM members m JOIN people p ON p.id = m.person_id
+           LEFT JOIN recordings r ON r.id = (
+             SELECT id FROM recordings WHERE member_id = m.id ORDER BY created_at DESC LIMIT 1)
            WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
     return {
         "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"], "status": c["status"],
         "created_at": c["created_at"], "me": c["me"], "is_host": is_host(con, device, c),
         "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
-                     "status": m["status"]} for m in members]}
+                     "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
+                     "recording": {"id": m["recording_id"], "status": m["recording_status"], "error": m["error"],
+                                   "duration_sec": m["duration_sec"]} if m["recording_id"] else None}
+                    for m in members]}
 
 
 @app.get("/api/conversations")
@@ -341,6 +350,97 @@ def join(token: str, request: Request, response: Response, device: Device):
             # The host on a second device: their saved people come along.
             con.execute("UPDATE devices SET person_id = COALESCE(person_id, ?) WHERE id = ?", (member["person_id"], device_id))
     return {"conversation_id": member["conversation_id"]}
+
+
+# ---------- recordings of a memory conversation ----------
+
+def as_storyteller(con, device, conversation_id):
+    """Like as_member, but never for a board: its notes are private and get their own endpoints."""
+    conversation = as_member(con, device, conversation_id)
+    if conversation["type"] != "memory":
+        raise not_found()
+    return conversation
+
+
+def recording_for(con, device, recording_id, own):
+    """A recording this device may play, or, with own, one it may change."""
+    row = con.execute("""SELECT r.*, m.conversation_id FROM recordings r JOIN members m ON m.id = r.member_id
+                         WHERE r.id = ?""", (recording_id,)).fetchone()
+    if not row:
+        raise not_found()
+    conversation = as_storyteller(con, device, row["conversation_id"])
+    if own and conversation["me"] != row["member_id"]:
+        raise not_found()
+    return row
+
+
+def storyteller(conversation_id: str, device: Device):
+    with db.connect() as con:
+        return as_storyteller(con, device, conversation_id)["me"]
+
+
+def known_language(language: str = "auto"):
+    if language not in live.LANGUAGES:
+        raise HTTPException(422, "This language is not supported.")
+    return language
+
+
+@app.post("/api/conversations/{conversation_id}/live")
+async def live_words(request: Request, member_id: Annotated[str, Depends(storyteller)],
+                     language: Annotated[str, Depends(known_language)], state: Literal["on", "paused", "end"] = "on"):
+    """Raw sound in (16 kHz, 16-bit, mono), words out. Called a few times a second while recording."""
+    pcm = b""
+    async for piece in request.stream():
+        pcm += piece
+        if len(pcm) > MAX_LIVE:
+            raise HTTPException(413, "Too much sound at once.")
+    if state == "paused":
+        live.rest(member_id)
+    return live.hear(member_id, language, pcm[:len(pcm) // 2 * 2] if state == "on" else b"", state == "end")
+
+
+@app.post("/api/conversations/{conversation_id}/recordings")
+def save_recording(conversation_id: str, jobs: BackgroundTasks, member_id: Annotated[str, Depends(storyteller)],
+                   language: Annotated[str, Depends(known_language)], file: Annotated[UploadFile, File()]):
+    original = audio.store(file)
+    if not original:
+        raise HTTPException(422, "This file is not a recording we can read, or it is larger than 95 MB.")
+    with db.connect() as con:
+        recording_id = audio.add(con, member_id, original, language)
+    jobs.add_task(audio.process, recording_id)
+    return {"id": recording_id}
+
+
+@app.post("/api/recordings/{recording_id}/retry")
+def retry_recording(recording_id: str, jobs: BackgroundTasks, device: Device):
+    with db.connect() as con:
+        recording_for(con, device, recording_id, own=True)
+        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? AND status = 'failed'",
+                       (recording_id,)).rowcount:
+            jobs.add_task(audio.process, recording_id)
+    return {"id": recording_id}
+
+
+@app.delete("/api/recordings/{recording_id}")
+def delete_recording(recording_id: str, device: Device):
+    """Deletes this person's story completely, with any older version still waiting to be replaced."""
+    with db.connect() as con:
+        row = recording_for(con, device, recording_id, own=True)
+        rows = con.execute("SELECT * FROM recordings WHERE member_id = ?", (row["member_id"],)).fetchall()
+        con.execute("DELETE FROM recordings WHERE member_id = ?", (row["member_id"],))
+    for r in rows:
+        audio.remove(r)
+    return {"deleted": True}
+
+
+@app.get("/api/recordings/{recording_id}/audio")
+def play_recording(recording_id: str, device: Device):
+    with db.connect() as con:
+        row = recording_for(con, device, recording_id, own=False)
+    if not row["playback_path"]:
+        raise not_found()
+    return FileResponse(audio.folder() / row["playback_path"], media_type="audio/mpeg",
+                        headers={"Cache-Control": "private, no-cache"})
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PATCH", "DELETE"])

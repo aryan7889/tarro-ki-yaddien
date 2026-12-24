@@ -35,11 +35,18 @@ CREATE TABLE IF NOT EXISTS device_members (
   device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
   member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   opened_at REAL NOT NULL, PRIMARY KEY (device_id, member_id));
+
+-- status: processing, saved or failed. A member's newest recording is the one that counts.
+CREATE TABLE IF NOT EXISTS recordings (
+  id TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  original_path TEXT NOT NULL, playback_path TEXT, duration_sec REAL, language TEXT NOT NULL,
+  status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL);
 """
 
 
 def prepare():
-    (DATA / "avatars").mkdir(parents=True, exist_ok=True)
+    for name in ("avatars", "recordings"):
+        (DATA / name).mkdir(parents=True, exist_ok=True)
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         con.executescript(SCHEMA)
