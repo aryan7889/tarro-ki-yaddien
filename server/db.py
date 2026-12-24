@@ -1,0 +1,58 @@
+"""The database: one SQLite file. Table and field names follow docs/spec.pdf."""
+import os
+import sqlite3
+from contextlib import contextmanager
+from pathlib import Path
+
+DATA = Path(os.environ.get("YAADEIN_DATA") or Path(__file__).resolve().parent.parent / "data")
+
+SCHEMA = """
+-- Everyone who can be in a conversation. created_by is whoever saved them; a person who set up
+-- their own profile is saved by themselves.
+CREATE TABLE IF NOT EXISTS people (
+  id TEXT PRIMARY KEY, created_by TEXT NOT NULL REFERENCES people(id), name TEXT NOT NULL,
+  other_names TEXT NOT NULL DEFAULT '[]', relation TEXT NOT NULL DEFAULT '',
+  avatar_path TEXT, portrait INTEGER NOT NULL DEFAULT 0, created_at REAL NOT NULL);
+
+CREATE TABLE IF NOT EXISTS conversations (
+  id TEXT PRIMARY KEY, host_id TEXT NOT NULL REFERENCES people(id),
+  type TEXT NOT NULL CHECK (type IN ('memory', 'family', 'friends', 'work')),
+  title TEXT NOT NULL, question TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'recording',
+  created_at REAL NOT NULL);
+
+-- Only the hash of a join link is kept, so the database alone cannot open a conversation.
+CREATE TABLE IF NOT EXISTS members (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id), join_token_hash TEXT UNIQUE,
+  status TEXT NOT NULL DEFAULT 'not_recorded', joined_at REAL, UNIQUE (conversation_id, person_id));
+
+-- There are no passwords: a phone or browser is known by a secret cookie. person_id is its owner's own profile.
+CREATE TABLE IF NOT EXISTS devices (
+  id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, person_id TEXT REFERENCES people(id), created_at REAL NOT NULL);
+
+-- The places a device may open. One phone can be shared by two people.
+CREATE TABLE IF NOT EXISTS device_members (
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+  member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+  opened_at REAL NOT NULL, PRIMARY KEY (device_id, member_id));
+"""
+
+
+def prepare():
+    (DATA / "avatars").mkdir(parents=True, exist_ok=True)
+    with connect() as con:
+        con.execute("PRAGMA journal_mode = WAL")
+        con.executescript(SCHEMA)
+
+
+@contextmanager
+def connect():
+    """One connection per request. Everything in the block is saved together, or not at all."""
+    con = sqlite3.connect(DATA / "app.db", timeout=10)
+    con.row_factory = sqlite3.Row
+    con.execute("PRAGMA foreign_keys = ON")
+    try:
+        with con:
+            yield con
+    finally:
+        con.close()

@@ -1,0 +1,364 @@
+"""The app's server. Every endpoint checks who is asking before it answers; a "no" always looks like "not found"."""
+import hashlib
+import json
+import os
+import secrets
+import socket
+import time
+import uuid
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, StringConstraints
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from server import db
+
+COOKIE = "yaadein_device"
+YEAR = 365 * 24 * 3600
+MAX_AVATAR = 2 * 1024 * 1024
+DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
+
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
+Relation = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+Portrait = Annotated[int, Form(ge=0, le=99)]
+
+
+@asynccontextmanager
+async def lifespan(_):
+    db.prepare()
+    yield
+
+
+app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
+
+
+def new_id():
+    return uuid.uuid4().hex
+
+
+def hashed(token):
+    return hashlib.sha256(token.encode()).hexdigest()
+
+
+def not_found():
+    return HTTPException(404, "Not found")
+
+
+# ---------- who is asking ----------
+
+def current_device(request: Request):
+    """The device behind this request, or None for a new one."""
+    token = request.cookies.get(COOKIE)
+    if not token:
+        return None
+    with db.connect() as con:
+        return con.execute("SELECT * FROM devices WHERE token_hash = ?", (hashed(token),)).fetchone()
+
+
+Device = Annotated[object, Depends(current_device)]
+
+
+def ensure_device(con, device, request, response):
+    if device:
+        return device["id"]
+    token, device_id = secrets.token_urlsafe(32), new_id()
+    con.execute("INSERT INTO devices VALUES (?, ?, NULL, ?)", (device_id, hashed(token), time.time()))
+    response.set_cookie(COOKIE, token, max_age=YEAR, httponly=True, samesite="lax",
+                        secure=request.url.scheme == "https")
+    return device_id
+
+
+def own_person(device):
+    """The profile of the device's owner. Needed to host and to save people."""
+    if not device or not device["person_id"]:
+        raise HTTPException(403, "Tell us your name first.")
+    return device["person_id"]
+
+
+def as_member(con, device, conversation_id):
+    """The conversation and the member this device last opened it as."""
+    row = device and con.execute(
+        """SELECT c.*, m.id AS me FROM device_members d JOIN members m ON m.id = d.member_id
+           JOIN conversations c ON c.id = m.conversation_id
+           WHERE d.device_id = ? AND c.id = ? ORDER BY d.opened_at DESC LIMIT 1""",
+        (device["id"], conversation_id)).fetchone()
+    if not row:
+        raise not_found()
+    return row
+
+
+def is_host(con, device, conversation):
+    return con.execute(
+        """SELECT 1 FROM device_members d JOIN members m ON m.id = d.member_id
+           WHERE d.device_id = ? AND m.conversation_id = ? AND m.person_id = ?""",
+        (device["id"], conversation["id"], conversation["host_id"])).fetchone() is not None
+
+
+def as_host(con, device, conversation_id):
+    conversation = as_member(con, device, conversation_id)
+    if not is_host(con, device, conversation):
+        raise not_found()
+    return conversation
+
+
+# ---------- people ----------
+
+def person_json(p):
+    photo = f"/api/people/{p['id']}/photo?v={Path(p['avatar_path']).stem[:8]}" if p["avatar_path"] else None
+    return {"id": p["id"], "name": p["name"], "relation": p["relation"], "portrait": p["portrait"], "photo_url": photo}
+
+
+def save_photo(photo):
+    """The browser shrinks photos to a small JPEG first, so anything else is refused."""
+    if photo is None:
+        return None
+    data = photo.file.read(MAX_AVATAR + 1)
+    if len(data) > MAX_AVATAR or not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(422, "That photo could not be used. Try another one.")
+    name = f"{new_id()}.jpg"
+    (db.DATA / "avatars" / name).write_bytes(data)
+    return name
+
+
+@app.get("/api/me")
+def get_me(device: Device):
+    if not device:
+        return {"person": None, "suggested_name": ""}
+    with db.connect() as con:
+        person = con.execute("SELECT * FROM people WHERE id = ?", (device["person_id"],)).fetchone()
+        joined_as = con.execute(
+            """SELECT p.name FROM device_members d JOIN members m ON m.id = d.member_id
+               JOIN people p ON p.id = m.person_id WHERE d.device_id = ? ORDER BY d.opened_at DESC LIMIT 1""",
+            (device["id"],)).fetchone()
+    return {"person": person_json(person) if person else None, "suggested_name": joined_as["name"] if joined_as else ""}
+
+
+@app.post("/api/me")
+def set_me(request: Request, response: Response, device: Device, name: Annotated[Name, Form()],
+           portrait: Portrait = 0, photo: Annotated[UploadFile | None, File()] = None):
+    avatar = save_photo(photo)
+    with db.connect() as con:
+        device_id = ensure_device(con, device, request, response)
+        person_id = device["person_id"] if device else None
+        if person_id:
+            con.execute("UPDATE people SET name = ?, portrait = ?, avatar_path = COALESCE(?, avatar_path) WHERE id = ?",
+                        (name, portrait, avatar, person_id))
+        else:
+            person_id = new_id()
+            con.execute("INSERT INTO people (id, created_by, name, avatar_path, portrait, created_at) VALUES (?,?,?,?,?,?)",
+                        (person_id, person_id, name, avatar, portrait, time.time()))
+            con.execute("UPDATE devices SET person_id = ? WHERE id = ?", (person_id, device_id))
+        return person_json(con.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone())
+
+
+@app.get("/api/people")
+def list_people(device: Device):
+    me = own_person(device)
+    with db.connect() as con:
+        rows = con.execute("SELECT * FROM people WHERE created_by = ? AND id != ? ORDER BY created_at, rowid", (me, me)).fetchall()
+    return [{**person_json(p), "other_names": json.loads(p["other_names"])} for p in rows]
+
+
+@app.post("/api/people")
+def add_person(device: Device, name: Annotated[Name, Form()], relation: Annotated[Relation, Form()] = "",
+               portrait: Portrait = 0, photo: Annotated[UploadFile | None, File()] = None):
+    me = own_person(device)
+    avatar, person_id = save_photo(photo), new_id()
+    with db.connect() as con:
+        con.execute(
+            "INSERT INTO people (id, created_by, name, relation, avatar_path, portrait, created_at) VALUES (?,?,?,?,?,?,?)",
+            (person_id, me, name, relation, avatar, portrait, time.time()))
+        person = con.execute("SELECT * FROM people WHERE id = ?", (person_id,)).fetchone()
+    return {**person_json(person), "other_names": []}
+
+
+@app.get("/api/people/{person_id}/photo")
+def get_photo(person_id: str, device: Device):
+    """Only for whoever saved this person and for people in a conversation with them."""
+    if not device:
+        raise not_found()
+    with db.connect() as con:
+        row = con.execute(
+            """SELECT avatar_path FROM people p WHERE p.id = :person AND avatar_path IS NOT NULL AND (
+                 p.created_by = :me OR EXISTS (
+                   SELECT 1 FROM members theirs JOIN members mine ON mine.conversation_id = theirs.conversation_id
+                   JOIN device_members d ON d.member_id = mine.id
+                   WHERE theirs.person_id = p.id AND d.device_id = :device))""",
+            {"person": person_id, "me": device["person_id"], "device": device["id"]}).fetchone()
+    if not row:
+        raise not_found()
+    return FileResponse(db.DATA / "avatars" / row["avatar_path"], media_type="image/jpeg",
+                        headers={"Cache-Control": "private, max-age=86400"})
+
+
+# ---------- conversations ----------
+
+class PersonChoice(BaseModel):
+    id: str
+    other_names: list[Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]] | None = None
+
+
+class NewConversation(BaseModel):
+    type: Literal["memory", "family", "friends", "work"]
+    title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
+    question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = ""
+    people: list[PersonChoice]
+
+
+def link_base(request):
+    """Links must open on other phones, where "localhost" would mean the phone itself."""
+    if os.environ.get("PUBLIC_URL"):
+        return os.environ["PUBLIC_URL"].rstrip("/")
+    if request.url.hostname not in ("localhost", "127.0.0.1", "::1"):
+        return f"{request.url.scheme}://{request.url.netloc}"
+    port = request.scope["server"][1]
+    return f"http://{lan_address()}:{port}"
+
+
+def lan_address():
+    """This computer's address on the Wi-Fi. Connecting a UDP socket picks the route but sends nothing."""
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        try:
+            s.connect(("192.0.2.1", 9))
+            return s.getsockname()[0]
+        except OSError:
+            return "127.0.0.1"
+
+
+def give_link(con, request, member_id):
+    """Make a private link. It can be read only now; afterwards only its hash exists."""
+    token = secrets.token_urlsafe(24)
+    con.execute("UPDATE members SET join_token_hash = ? WHERE id = ?", (hashed(token), member_id))
+    name = con.execute("SELECT p.name FROM members m JOIN people p ON p.id = m.person_id WHERE m.id = ?",
+                       (member_id,)).fetchone()["name"]
+    return {"member_id": member_id, "name": name, "url": f"{link_base(request)}/join/{token}"}
+
+
+def add_member(con, conversation, choice):
+    person = con.execute("SELECT id FROM people WHERE id = ? AND created_by = ? AND id != created_by",
+                         (choice.id, conversation["host_id"])).fetchone()
+    if not person:
+        raise HTTPException(422, "One of these people is not in your saved people.")
+    if choice.other_names is not None:
+        names = [n for n in choice.other_names if n]
+        con.execute("UPDATE people SET other_names = ? WHERE id = ?", (json.dumps(names, ensure_ascii=False), choice.id))
+    member_id = new_id()
+    con.execute("INSERT INTO members (id, conversation_id, person_id) VALUES (?, ?, ?)",
+                (member_id, conversation["id"], choice.id))
+    return member_id
+
+
+def conversation_json(con, device, c):
+    members = con.execute(
+        """SELECT p.*, m.id AS member_id, m.joined_at, m.status FROM members m JOIN people p ON p.id = m.person_id
+           WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
+    return {
+        "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"], "status": c["status"],
+        "created_at": c["created_at"], "me": c["me"], "is_host": is_host(con, device, c),
+        "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
+                     "status": m["status"]} for m in members]}
+
+
+@app.get("/api/conversations")
+def list_conversations(device: Device):
+    if not device:
+        return []
+    with db.connect() as con:
+        ids = con.execute(
+            """SELECT DISTINCT c.id, c.created_at FROM device_members d JOIN members m ON m.id = d.member_id
+               JOIN conversations c ON c.id = m.conversation_id WHERE d.device_id = ? ORDER BY c.created_at DESC""",
+            (device["id"],)).fetchall()
+        return [conversation_json(con, device, as_member(con, device, row["id"])) for row in ids]
+
+
+@app.post("/api/conversations")
+def create_conversation(body: NewConversation, request: Request, device: Device):
+    me = own_person(device)
+    if body.type == "work":
+        # A forwarded link would expose private feedback, so work boards wait for the login of build step 10.
+        raise HTTPException(422, "Work boards need a login, which is not ready yet.")
+    if len({p.id for p in body.people}) != len(body.people) or not body.people:
+        raise HTTPException(422, "Choose at least one other person.")
+    now, conversation = time.time(), {"id": new_id(), "host_id": me}
+    with db.connect() as con:
+        con.execute("INSERT INTO conversations (id, host_id, type, title, question, created_at) VALUES (?,?,?,?,?,?)",
+                    (conversation["id"], me, body.type, body.title, body.question, now))
+        host_member = new_id()
+        con.execute("INSERT INTO members (id, conversation_id, person_id, joined_at) VALUES (?,?,?,?)",
+                    (host_member, conversation["id"], me, now))
+        con.execute("INSERT INTO device_members VALUES (?, ?, ?)", (device["id"], host_member, now))
+        links = [give_link(con, request, add_member(con, conversation, p)) for p in body.people]
+    return {"id": conversation["id"], "links": links}
+
+
+@app.get("/api/conversations/{conversation_id}")
+def get_conversation(conversation_id: str, device: Device):
+    with db.connect() as con:
+        return conversation_json(con, device, as_member(con, device, conversation_id))
+
+
+@app.post("/api/conversations/{conversation_id}/members")
+def add_to_conversation(conversation_id: str, body: PersonChoice, request: Request, device: Device):
+    with db.connect() as con:
+        conversation = as_host(con, device, conversation_id)
+        if con.execute("SELECT 1 FROM members WHERE conversation_id = ? AND person_id = ?",
+                       (conversation_id, body.id)).fetchone():
+            raise HTTPException(409, "This person is already here.")
+        return give_link(con, request, add_member(con, conversation, body))
+
+
+@app.post("/api/members/{member_id}/link")
+def renew_link(member_id: str, request: Request, device: Device):
+    """A new private link for one person. The old one stops working."""
+    with db.connect() as con:
+        member = con.execute("SELECT conversation_id FROM members WHERE id = ?", (member_id,)).fetchone()
+        if not member:
+            raise not_found()
+        as_host(con, device, member["conversation_id"])
+        return give_link(con, request, member_id)
+
+
+@app.post("/api/join/{token}")
+def join(token: str, request: Request, response: Response, device: Device):
+    now = time.time()
+    with db.connect() as con:
+        member = con.execute(
+            """SELECT m.id, m.conversation_id, m.person_id, c.host_id FROM members m
+               JOIN conversations c ON c.id = m.conversation_id WHERE m.join_token_hash = ?""",
+            (hashed(token),)).fetchone()
+        if not member:
+            raise not_found()
+        device_id = ensure_device(con, device, request, response)
+        con.execute("""INSERT INTO device_members VALUES (?, ?, ?)
+                       ON CONFLICT DO UPDATE SET opened_at = excluded.opened_at""", (device_id, member["id"], now))
+        con.execute("UPDATE members SET joined_at = COALESCE(joined_at, ?) WHERE id = ?", (now, member["id"]))
+        if member["person_id"] == member["host_id"]:
+            # The host on a second device: their saved people come along.
+            con.execute("UPDATE devices SET person_id = COALESCE(person_id, ?) WHERE id = ?", (member["person_id"], device_id))
+    return {"conversation_id": member["conversation_id"]}
+
+
+@app.api_route("/api/{rest:path}", methods=["GET", "POST", "PATCH", "DELETE"])
+def unknown(rest: str):
+    raise not_found()
+
+
+# ---------- the pages ----------
+
+class Pages(StaticFiles):
+    """The built web app. Any other path is a screen of the app, so it gets index.html."""
+    async def get_response(self, path, scope):
+        try:
+            return await super().get_response(path, scope)
+        except StarletteHTTPException as error:
+            if error.status_code != 404 or path.startswith("assets"):
+                raise
+            return await super().get_response("index.html", scope)
+
+
+app.mount("/", Pages(directory=DIST, html=True, check_dir=False))
