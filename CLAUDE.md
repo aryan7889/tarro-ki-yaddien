@@ -1,0 +1,49 @@
+# Do Yaadein
+
+Turns family voices into postcards. In a **memory conversation** everyone tells the same memory and each person sees
+what they missed. On a **board** one person speaks about many people and each person privately gets only their part.
+The full spec is `docs/spec.pdf`.
+
+## Rules the app must never break
+
+1. **Original voice only.** Every play button plays the real recording. Never use an AI-generated voice.
+2. **One audio file per person.** Everyone records individually on their own phone or computer. There is no video or
+   group call, so the app always knows who said what.
+3. **Every point has proof.** A point must link to the exact seconds where the person said it. If it cannot, drop the
+   point.
+4. **Every point names its speaker.** Show the name and picture of the person who said it.
+5. **Any number of people and photos.** Never hard-code two people. A comparison needs at least two finished
+   recordings.
+6. **Memory conversations are open to their members.** Every member can see all recordings, photos, postcards and the
+   comparison. There is no approval step. The recording screen says this before anyone speaks.
+7. **Board cards are private.** A person receives only their own card, lines and clips. The server enforces this;
+   hiding other cards on the screen is not enough.
+8. **When unsure, hold back.** If the app cannot tell who a board line is for, nobody receives it until the speaker
+   chooses.
+9. **The AI never changes words on a board.** It may add punctuation, a title and a design. The lines stay exactly as
+   spoken.
+10. **Any topic works.** The app is not limited to festivals or one kind of memory.
+
+## How we work
+
+- Follow the spec's build order, one step at a time. After each step run its "Done when" check, show the result, and
+  wait for a go-ahead before the next step.
+- Commit and push after each change.
+- Ask before installing anything, including npm and pip packages.
+- If something is unclear, ask instead of guessing.
+
+## Decisions that differ from the spec
+
+- Use Sarvam from the start. Do not build the free local models (faster-whisper, Ollama). Test with short recordings
+  to save credits.
+
+## Code
+
+- `web/`: the finished pages (React, Vite, three.js). Keep their design and replace the simulated parts. Colours live
+  only in `web/src/styles/tokens.css`. Read `web/README.md` first.
+- `engine/`: the working Sarvam pipeline (Python). Reuse it. When it is connected to the app, remove the fixed "dadi"
+  and "grandchild" speakers and the Hindi-only language setting.
+- The Sarvam key stays in `engine/.env`, on the server. Never send it to the browser or commit it.
+- Recordings and everything made from them are private family data. Never commit them.
+
+Web checks, run in `web/`: `npm test` and `npm run typecheck`.
