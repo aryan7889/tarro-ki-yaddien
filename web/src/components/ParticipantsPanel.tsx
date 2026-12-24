@@ -1,9 +1,9 @@
-import { ImagePlus, UserPlus } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { UserPlus } from 'lucide-react';
+import { useState } from 'react';
 import type { Participant } from '../state/types';
-import { Modal } from './Modal';
+import { AddPersonDialog } from './AddPersonDialog';
 import { ParticipantCard } from './ParticipantCard';
-import { Portrait, PORTRAIT_COUNT } from './Portrait';
+import { PORTRAIT_COUNT } from './Portrait';
 
 interface Props {
   participants: Participant[];
@@ -35,53 +35,12 @@ export function ParticipantsPanel({ participants, activeSpeakerId, sessionLive, 
         ))}
       </ul>
       {adding && (
-        <AddPerson
+        <AddPersonDialog
           portrait={participants.length % PORTRAIT_COUNT}
           onClose={() => setAdding(false)}
-          onAdd={(p) => { onAdd(p); setAdding(false); }}
+          onAdd={({ name, portrait }, photoUrl) => { onAdd({ id: crypto.randomUUID(), name, connected: false, portrait, photoUrl }); setAdding(false); }}
         />
       )}
     </section>
-  );
-}
-
-function AddPerson({ portrait: suggested, onClose, onAdd }: { portrait: number; onClose(): void; onAdd(p: Participant): void }) {
-  const [name, setName] = useState('');
-  const [portrait, setPortrait] = useState(suggested);
-  const [photoUrl, setPhotoUrl] = useState<string>();
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
-    const clean = name.trim();
-    if (clean) onAdd({ id: crypto.randomUUID(), name: clean, connected: false, portrait, photoUrl });
-  };
-  return (
-    <Modal label="Add a person" className="narrow" onClose={onClose}>
-      <form onSubmit={submit} className="add-person">
-        <h2>Add a person</h2>
-        <div className="add-row">
-          <label className="photo-pick">
-            <Portrait person={{ portrait, photoUrl }} />
-            <span><ImagePlus size={15} aria-hidden="true" /><span className="sr-only">Choose a photo</span></span>
-            <input
-              type="file" accept="image/*" className="sr-only"
-              onChange={(e) => { const f = e.target.files?.[0]; if (f) setPhotoUrl(URL.createObjectURL(f)); }}
-            />
-          </label>
-          <label className="field">
-            Name
-            <input value={name} onChange={(e) => setName(e.target.value)} maxLength={40} autoFocus required autoComplete="off" />
-          </label>
-        </div>
-        {!photoUrl && (
-          <button type="button" className="portrait-next" onClick={() => setPortrait((n) => (n + 1) % PORTRAIT_COUNT)}>
-            Try another portrait
-          </button>
-        )}
-        <div className="modal-actions">
-          <button type="button" className="btn" onClick={onClose}>Cancel</button>
-          <button type="submit" className="btn primary" disabled={!name.trim()}>Add person</button>
-        </div>
-      </form>
-    </Modal>
   );
 }

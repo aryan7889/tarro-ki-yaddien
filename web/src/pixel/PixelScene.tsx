@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ASSISTANT_ID, type ConversationState } from '../state/types';
+import './pixel.css';
 import { createPainter, stage, type SceneState } from './drawScene';
 
 interface Props {

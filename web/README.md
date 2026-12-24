@@ -1,13 +1,21 @@
-# Live Conversation Studio
+# Do Yaadein, the pages
 
-React, TypeScript, Vite and three.js. Independent of the film tools in the parent folder.
+React, TypeScript, Vite and three.js. The pages talk to the server in `../server`; run that first.
 
     npm run dev        # http://localhost:5199
     npm test           # state and engine tests
     npm run build      # typecheck and production build
 
-Two screens (`src/router.tsx`): the landing page at `/`, and the studio at `/conversation`. When you
-host the build, send unknown paths to `index.html` so `/conversation` can be opened directly.
+Screens are listed in `src/main.tsx`:
+
+- `/`: Home, or the landing page for someone who has no conversations yet. `/welcome` always shows the landing page.
+- `/boards`: the same screen with boards.
+- `/new` and `/new/board`: type, title and people.
+- `/join/<token>`: a private link. It goes straight to the room.
+- `/c/<id>`: the conversation room.
+- `/conversation`: the studio with its demo script. Nothing links to it; build step 2 moves its recorder into the room.
+
+The new screens are in `src/pages`, and `src/api.ts` is the only file that talks to the server.
 
 ## Design system: Midnight Ember
 

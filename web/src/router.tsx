@@ -1,7 +1,14 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 
-/** The app has two screens, so this is the whole router. */
+/** The app has few screens, so this is the whole router. main.tsx says which screen belongs to which path. */
 export const HOME = '/';
+/** Always the landing page, also for someone who already has conversations. */
+export const WELCOME = '/welcome';
+export const BOARDS = '/boards';
+export const NEW = '/new';
+export const NEW_BOARD = '/new/board';
+export const roomPath = (id: string) => `/c/${id}`;
+/** The studio with its demo script. Build step 2 moves its recorder into the room. */
 export const CONVERSATION = '/conversation';
 
 /** Returns false to stay. Set by a screen that would lose something. */
@@ -18,9 +25,11 @@ window.addEventListener('popstate', () => {
 
 export function setLeaveGuard(next: Guard | null) { guard = next; }
 
-export function navigate(to: string) {
+/** `replace` leaves no way back, for addresses that should not stay in the history. */
+export function navigate(to: string, replace = false) {
   if (to === current || (guard && !guard(to))) return;
-  history.pushState(null, '', to);
+  if (replace) history.replaceState(null, '', to);
+  else history.pushState(null, '', to);
   changed();
   scrollTo(0, 0);
 }

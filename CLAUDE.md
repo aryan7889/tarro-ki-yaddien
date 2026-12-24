@@ -36,14 +36,27 @@ The full spec is `docs/spec.pdf`.
 
 - Use Sarvam from the start. Do not build the free local models (faster-whisper, Ollama). Test with short recordings
   to save credits.
+- Data stays on this computer for now: SQLite and photos in `data/`, not Supabase.
+- Work boards are switched off, on the server too, until the login of build step 10.
 
 ## Code
 
 - `web/`: the finished pages (React, Vite, three.js). Keep their design and replace the simulated parts. Colours live
   only in `web/src/styles/tokens.css`. Read `web/README.md` first.
+- `server/`: the app's server (FastAPI). Every endpoint checks who is asking, and a refusal always looks like "not
+  found". Join links are secret: store only their hash and never log them.
 - `engine/`: the working Sarvam pipeline (Python). Reuse it. When it is connected to the app, remove the fixed "dadi"
   and "grandchild" speakers and the Hindi-only language setting.
 - The Sarvam key stays in `engine/.env`, on the server. Never send it to the browser or commit it.
 - Recordings and everything made from them are private family data. Never commit them.
 
-Web checks, run in `web/`: `npm test` and `npm run typecheck`.
+## Run and check
+
+From the project folder, after `npm run build` in `web/`:
+
+- `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
+  for this computer only. Set `PUBLIC_URL` when it runs behind another address.
+- `engine/.venv/Scripts/python -m unittest server.test_app` tests the server.
+- `npm test` and `npm run typecheck`, in `web/`, check the pages.
+
+To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

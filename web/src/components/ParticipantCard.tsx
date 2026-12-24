@@ -11,10 +11,12 @@ interface Props {
   /** Whether lines are credited to this person. Undefined when that is automatic. */
   picked?: boolean;
   onPick?(id: string): void;
+  /** Their real status, when the server knows it. */
+  status?: string;
 }
 
-export function ParticipantCard({ person, speaking, sessionLive, getLevel, picked, onPick }: Props) {
-  const status = !person.connected ? 'Not connected' : speaking ? 'Speaking' : sessionLive ? 'Listening' : 'Connected';
+export function ParticipantCard({ person, speaking, sessionLive, getLevel, picked, onPick, status: known }: Props) {
+  const status = known ?? (!person.connected ? 'Not connected' : speaking ? 'Speaking' : sessionLive ? 'Listening' : 'Connected');
   return (
     <li className="person" data-speaking={speaking} data-connected={person.connected} data-picked={picked}>
       <span className="person-face"><Portrait person={person} /></span>

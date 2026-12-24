@@ -1,10 +1,10 @@
 import { ArrowRight } from 'lucide-react';
-import { CONVERSATION, Link } from '../router';
+import { NEW, Link } from '../router';
 
-/** The one way into the studio. `plain` leaves out the arrow where space is tight. */
+/** The one way to start a conversation. `plain` leaves out the arrow where space is tight. */
 export function StartLink({ plain = false }: { plain?: boolean }) {
   return (
-    <Link className={plain ? 'btn primary' : 'btn primary go'} href={CONVERSATION}>
+    <Link className={plain ? 'btn primary' : 'btn primary go'} href={NEW}>
       Start Conversation{!plain && <i><ArrowRight aria-hidden="true" /></i>}
     </Link>
   );

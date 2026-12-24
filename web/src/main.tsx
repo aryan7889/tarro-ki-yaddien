@@ -2,17 +2,36 @@ import '@fontsource-variable/hanken-grotesk';
 import '@fontsource-variable/red-hat-display';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { CONVERSATION, usePath } from './router';
+import { BOARDS, CONVERSATION, HOME, NEW, NEW_BOARD, usePath, WELCOME } from './router';
 import './styles/tokens.css';
 import './styles/studio.css';
 import './styles/controls.css';
 
 const App = lazy(() => import('./App').then((m) => ({ default: m.App })));
 const LandingPage = lazy(() => import('./landing/LandingPage').then((m) => ({ default: m.LandingPage })));
+const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })));
+const NewPage = lazy(() => import('./pages/NewPage').then((m) => ({ default: m.NewPage })));
+const JoinPage = lazy(() => import('./pages/JoinPage').then((m) => ({ default: m.JoinPage })));
+const RoomPage = lazy(() => import('./pages/RoomPage').then((m) => ({ default: m.RoomPage })));
+
+function screenFor(path: string) {
+  const [, room] = /^\/c\/([^/]+)$/.exec(path) ?? [];
+  const [, token] = /^\/join\/([^/]+)$/.exec(path) ?? [];
+  if (room) return <RoomPage key={room} id={room} />;
+  if (token) return <JoinPage key={token} token={token} />;
+  switch (path) {
+    case WELCOME: return <LandingPage />;
+    case CONVERSATION: return <App />;
+    case NEW: return <NewPage key="memory" board={false} />;
+    case NEW_BOARD: return <NewPage key="board" board />;
+    case BOARDS: return <HomePage key="boards" boards />;
+    default: return <HomePage key="home" boards={false} />;
+  }
+}
 
 function Screens() {
-  const path = usePath().replace(/\/+$/, '');
-  return <Suspense>{path === CONVERSATION ? <App /> : <LandingPage />}</Suspense>;
+  const path = usePath().replace(/\/+$/, '') || HOME;
+  return <Suspense>{screenFor(path)}</Suspense>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Screens /></StrictMode>);
