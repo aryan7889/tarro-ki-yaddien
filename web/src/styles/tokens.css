@@ -1,0 +1,122 @@
+/* Midnight Ember. The only file with colour values in it: every screen, portrait and 3D light reads from here. */
+:root {
+  color-scheme: dark;
+
+  /* ---------- palette ---------- */
+  --night: #0c1016;
+  --midnight: #121c2e;
+  --slate: #22344e;
+  --ember: #d17b4d;
+  --amber: #e6ad70;
+  --ivory: #f1ebdd;
+
+  /* Shades made from the palette. Plain hex, because the 3D scene reads some of them too. */
+  --steel: #385676;
+  --mist: #94a8be;
+  --ember-deep: #87492c;
+  --amber-deep: #8d6638;
+  --danger: #a8432b;
+  /* Green stays as a small accent: portraits and finished steps. */
+  --forest: #183b2d;
+  --moss: #294a39;
+  --leaf: #3f6d4c;
+  --sage: #93b09a;
+
+  /* ---------- surfaces, from the ground up ---------- */
+  --ground: var(--night);
+  --well: color-mix(in srgb, var(--night) 72%, black);
+  --surface: #131922;
+  --raise: #1a2330;
+  --raise-2: #283546;
+  --panel: linear-gradient(180deg, var(--raise), var(--surface) 55%, var(--ground));
+  --glass: color-mix(in srgb, var(--surface) 84%, transparent);
+  --scrim: color-mix(in srgb, var(--well) 76%, transparent);
+  --tint-1: color-mix(in srgb, var(--mist) 8%, transparent);
+  --tint-2: color-mix(in srgb, var(--mist) 14%, transparent);
+  --tint-3: color-mix(in srgb, var(--mist) 25%, transparent);
+  --paper: var(--ivory);
+
+  /* ---------- lines ---------- */
+  --line: color-mix(in srgb, var(--mist) 16%, transparent);
+  --line-strong: color-mix(in srgb, var(--mist) 30%, transparent);
+  --ember-line: color-mix(in srgb, var(--ember) 55%, transparent);
+
+  /* ---------- text ---------- */
+  --ink: var(--ivory);
+  --ink-2: color-mix(in srgb, var(--ivory) 78%, var(--slate));
+  --ink-3: color-mix(in srgb, var(--ivory) 58%, var(--slate));
+  --on-wall: color-mix(in srgb, var(--ivory) 95%, var(--steel));
+  --on-light: var(--night);
+  --on-light-2: color-mix(in srgb, var(--night) 74%, var(--ivory));
+  --on-ember: var(--night);
+
+  /* ---------- states ---------- */
+  --ember-bright: color-mix(in srgb, var(--ember) 62%, var(--amber));
+  --ember-wash: color-mix(in srgb, var(--ember) 17%, transparent);
+  --danger-bright: color-mix(in srgb, var(--danger) 86%, var(--ivory));
+  --danger-wash: color-mix(in srgb, var(--danger) 26%, transparent);
+  --danger-ink: color-mix(in srgb, var(--danger) 36%, var(--ivory));
+  --focus: var(--amber);
+
+  /* ---------- light and shadow ---------- */
+  --shadow-1: 0 8px 24px color-mix(in srgb, var(--well) 55%, transparent);
+  --shadow-2: 0 18px 46px color-mix(in srgb, var(--well) 62%, transparent);
+  --shadow-3: 0 36px 90px color-mix(in srgb, var(--well) 80%, transparent);
+  --glow: 0 6px 24px color-mix(in srgb, var(--ember) 24%, transparent);
+  --glow-strong: 0 8px 32px color-mix(in srgb, var(--ember) 42%, transparent);
+  --light-room: color-mix(in srgb, var(--midnight) 92%, var(--steel));
+  --light-amber: color-mix(in srgb, var(--ember) 15%, transparent);
+  /* The studio's room. The landing page ends in it, so the next screen is already familiar. */
+  --room: radial-gradient(62% 74% at 72% 32%, var(--light-room) 0%, color-mix(in srgb, var(--midnight) 42%, transparent) 46%, transparent 80%),
+    radial-gradient(46% 42% at 4% 100%, var(--light-amber), transparent 72%), var(--ground);
+  --wall: radial-gradient(48% 42% at 68% 52%, var(--light-amber), transparent 74%),
+    radial-gradient(66% 62% at 56% 56%, var(--steel) 0%, transparent 78%),
+    linear-gradient(180deg, color-mix(in srgb, var(--midnight) 62%, var(--night)) 0%, var(--midnight) 16%, color-mix(in srgb, var(--midnight) 24%, var(--steel)) 58%, var(--slate) 82%, var(--midnight) 100%);
+
+  /* ---------- the pixel interface: its own night scene ---------- */
+  --navy: #111827;
+  --night-top: #0c1420;
+  --night-low: #1b2b3a;
+  --tower: #14202b;
+  --tower-far: #1a2a36;
+  --frame: #2c3f49;
+  --frame-dark: #1c2a32;
+  --wood: #6b4a33;
+  --wood-dark: #3f2c22;
+  --orb: #8fc46a;
+  --orb-deep: #3f7a3c;
+  --night-room: radial-gradient(70% 60% at 30% 30%, color-mix(in srgb, var(--navy) 80%, var(--slate)) 0%, transparent 75%), linear-gradient(180deg, color-mix(in srgb, var(--navy) 55%, var(--night)), var(--night) 70%);
+
+  /* ---------- type ---------- */
+  --mono: 'Cascadia Mono', Consolas, 'SF Mono', Menlo, monospace;
+  --display: 'Red Hat Display Variable', 'Segoe UI', system-ui, sans-serif;
+  --text: 'Hanken Grotesk Variable', 'Segoe UI', system-ui, sans-serif;
+  --w-display: 800;
+  --w-title: 700;
+  --w-strong: 600;
+  --track-display: -0.025em;
+  --title-1: clamp(2.1rem, 4vw, 3.6rem);
+  --title-3: 1.35rem;
+  --title-4: 1.05rem;
+  --size-lead: 1.12rem;
+  --size-body: 1rem;
+  --size-small: 0.94rem;
+  --size-note: 0.875rem;
+  /* From a heading to the text under it. */
+  --heading-gap: 18px;
+
+  /* ---------- space, shape, motion ---------- */
+  --gutter: clamp(18px, 3.2vw, 52px);
+  --s-1: 6px;
+  --s-2: 12px;
+  --s-3: 18px;
+  --s-4: 24px;
+  --r-s: 12px;
+  --r-m: 16px;
+  --r-l: 28px;
+  --r-pill: 99px;
+  --control-h: 48px;
+  --control-h-small: 40px;
+  --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
+  --quick: 0.2s;
+}

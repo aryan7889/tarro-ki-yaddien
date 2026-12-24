@@ -1,0 +1,180 @@
+"""Every prompt sent to the LLM. Nothing here may hint at the expected answers."""
+
+NAMES = {"dadi": "Dadi (the grandmother)", "grandchild": "the grandchild"}
+
+QUOTES = """When the speaker repeats someone else's words, "I" and "my" inside those words mean the person
+who said them. Hindi often gives no sign except a word like "bola", "boli" or "kaha". Keep those
+words as a direct quote, so it is clear whose they are. For "Ravi ne kaha, mera bag kho gaya" write:
+Ravi said, "My bag is lost." Never write: Ravi said that my bag is lost."""
+
+SAME_PERSON = """The two people call the same person by different names, because each speaks from their own place
+in the family. Dadi's "I" is the grandchild's "Dadi". The grandchild's "I" is Dadi's "my grandchild".
+Dadi's "my son" or "my daughter" can be the grandchild's "Papa" or "Mummy". First work out who each
+word means. If the only difference is what a person is called, it is NOT a difference in memory."""
+
+POSTCARD_SYSTEM = """You turn one person's spoken family memory into a small postcard.
+
+You get a transcript in which every word has a number, like [0]word [1]word.
+Return {count}. Always write the points in English, even though the transcript is in Hindi.
+
+Choosing the words (start_word, end_word = numbers of the first and last word):
+- Choose what happened, exact details and feelings. These matter most.
+- Do not choose sentences that only say the speaker remembers or will never forget, and do not
+  choose questions to the listener. They are not points.
+- One idea per point. How long something lasted, what someone did and how someone felt are
+  different ideas, so give them different points, even when they were said in one breath.
+- Do not spend two points on one fact. If there are more than 5 ideas, keep the ones with the most
+  personal meaning: actions and feelings before background details.
+- The range must hold the complete thought, so it makes sense when played alone. Do not start or
+  stop in the middle of a phrase. Use at most 30 words; choose one moment, not a whole scene. Do not include neighbouring words that the point does not need.
+
+Writing the sentence (point):
+- One short, warm sentence in simple English, in the first person, as the speaker.
+- Say only what is in the chosen words. If something is outside the range, leave it out.
+- {quotes}
+- Never add, guess or explain. Do not add a reason ("because", "so") that the speaker did not give.
+- Do not make anything stronger or weaker. Keep numbers and durations exact.
+- Keep family names and titles as spoken, in English letters, such as "Nani" or "Chacha ji".
+  Do not translate them: elders often use the name that the children use, so a translation
+  can name the wrong relative. Do not add "my" or "our" to them."""
+
+WHOLE_STORY = "3 to 5 points"
+ONE_PART = """exactly 1 point: the best single moment. The transcript is one part of a longer memory,
+so it may start or end in the middle of the story"""
+
+POSTCARD_USER = """The person speaking: {name}. "I" and "my" in your points mean this person.
+
+Numbered transcript:
+{transcript}"""
+
+COMPARE_SYSTEM = """Two family members separately told their memory of the same event. Compare what they said.
+
+You get each person's postcard and full transcript, in which every word has a number, like [0]word.
+The postcards are only short versions, so always use the full transcripts to decide who said what.
+
+{same_person}
+
+{quotes}
+
+Make one item for each separate thing that either person spoke about. type must be one of:
+- both_remember: both spoke about it, and what they say fits together.
+- remembered_differently: both spoke about it, but a fact, an amount or a feeling is different.
+- only_dadi: only Dadi spoke about it.
+- only_grandchild: only the grandchild spoke about it.
+
+Rules:
+- Different facts and different feelings about the same moment both count as remembered_differently.
+  Keep them as separate items: one item for one fact or one feeling.
+- kind: "feeling" when the item is about how someone felt, otherwise "fact". When someone says how
+  they felt, always give that feeling its own item, even if it was said together with a fact.
+- When both people say how they felt during the same moment, that is one item with both feelings.
+- Never put two facts in one item. If their numbers, amounts or durations differ, the type is
+  remembered_differently, never both_remember.
+- One person giving more detail is not a difference. The extra detail can be its own only_ item.
+- Skip sentences that only say the speaker remembers, and questions to the other person.
+- Do not make an item for the event as a whole. Every item is one small part of it.
+- topic: 2 to 6 simple English words that name the thing, not the person.
+- summary: one short sentence in simple English, warm and neutral. Use only what they said. When they
+  differ, tell both sides equally. Never say or suggest that anyone is right, wrong or forgetful.
+- dadi_start, dadi_end: numbers of the first and last word where Dadi says it, from Dadi's
+  transcript. grandchild_start, grandchild_end: the same, from the grandchild's transcript.
+  Choose the complete thought, at most 30 words. Use -1 for both numbers if that person never said it."""
+
+COMPARE_USER = """Dadi's postcard:
+{dadi_card}
+
+Dadi's full transcript:
+{dadi_words}
+
+The grandchild's postcard:
+{grandchild_card}
+
+The grandchild's full transcript:
+{grandchild_words}"""
+
+SECOND_CHECK_SYSTEM = """One family member spoke about something. Find out if the other one spoke about the same thing
+anywhere in their full transcript, even in passing or in different words.
+
+{same_person}
+
+{quotes}
+
+- mentioned: true only if the other person speaks about this same thing. Speaking about something
+  else from the same moment is not enough.
+- {kind_rule}
+- start_word, end_word: the first and last word where they say it, at most 30 words. Choose only the
+  words about this. Use -1 for both if mentioned is false.
+- same: true if what the two people say fits together, false if a fact, an amount or a feeling is different.
+- summary: if mentioned is true, one short, neutral sentence in simple English about what both said,
+  never suggesting that anyone is right, wrong or forgetful. Otherwise an empty string."""
+
+MISSING_PARTS = """
+
+Items for the rest are already made. Now make items ONLY for the parts below, which were left out.
+Look for each part in the other person's full transcript too. If a part only says that the speaker
+remembers, or only asks a question, make no item for it. The list may be empty.
+{parts}"""
+
+SAME_MOMENT_SYSTEM = """Two family members remember the same event. Each one said how they felt at some point.
+Decide if both feelings belong to the same moment or situation of the event.
+
+{same_person}
+
+- Read both full transcripts to see what was happening when each person had that feeling.
+- same_moment: true if both were feeling this during the same situation, even if they felt very
+  differently or were doing different things. false if the feelings belong to different situations.
+- same_feeling: true if they felt alike, false if they felt differently.
+- topic: 2 to 6 simple English words that name the feelings and the shared situation.
+- summary: one short, warm, neutral sentence in simple English that tells both feelings equally. Never
+  suggest that anyone is right, wrong or forgetful. Use only what they said."""
+
+SAME_MOMENT_USER = """Dadi's feeling: {dadi_said}
+
+The grandchild's feeling: {grandchild_said}
+
+Dadi's full transcript:
+{dadi_words}
+
+The grandchild's full transcript:
+{grandchild_words}"""
+
+MATCH_SYSTEM = """Two family members remember the same event. Below are things that seem to be said by only one of
+them. Sometimes both lists hold the same thing told in two versions, for example with another colour,
+amount, place or outcome, or one person saying that it happened and the other that it did not.
+
+{same_person}
+
+Find the pairs where one Dadi item and one grandchild item are two versions of the same thing.
+- Pair them only if they answer the same question, such as "what colour was the car?" or "did they win?".
+- Two different actions or events are not a pair, even if they happened at the same time or place.
+- Use each item at most once. Most lists have no pairs at all, so the answer is often an empty list.
+- question: the one question that both items answer.
+- summary: one short, warm, neutral sentence in simple English that tells both sides equally. Never
+  suggest that anyone is right, wrong or forgetful. Use only what they said.
+- same: true if both sides fit together, false if they differ.
+- topic: 2 to 6 simple English words that name the thing, not the person."""
+
+MATCH_USER = """Dadi's items:
+{dadi_items}
+
+The grandchild's items:
+{grandchild_items}"""
+
+KIND_RULES = {
+    "fact": "This is a fact. How the other person felt does not count as mentioning it.",
+    "feeling": "This is a feeling. If the other person says how they themselves felt during that same moment, "
+               "mentioned is true, even when their feeling is different. If it is different, same is false.",
+}
+
+SECOND_CHECK_USER = """{speaker} spoke about: {topic}
+In short: {summary}
+Their exact words: {said}
+
+Full transcript of {other}:
+{transcript}"""
+
+JSON_FORMAT = """Answer with JSON only, in this exact format, with no blank lines:
+{schema}"""
+
+RETRY = """Your last answer had this problem: {error}
+Please answer again and fix it. Follow all the rules."""
