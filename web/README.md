@@ -12,8 +12,9 @@ Screens are listed in `src/main.tsx`:
 - `/boards`: the same screen with boards.
 - `/new` and `/new/board`: type, title and people.
 - `/join/<token>`: a private link. It goes straight to the room.
-- `/c/<id>`: the conversation room.
-- `/conversation`: the studio with its demo script. Nothing links to it; build step 2 moves its recorder into the room.
+- `/c/<id>`: the conversation room. `src/pages/StoryRoom.tsx` is the screen, `src/engine/storyRecorder.ts` records,
+  and `src/engine/liveWords.ts` shows the words while you speak.
+- `/conversation`: the studio with its demo script. Nothing links to it.
 
 The new screens are in `src/pages`, and `src/api.ts` is the only file that talks to the server.
 

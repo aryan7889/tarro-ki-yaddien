@@ -58,6 +58,12 @@ class Recordings(unittest.TestCase):
         self.assertEqual(set(audio.folder().iterdir()), before)
         self.assertEqual(member(host, cid, "Aarav")["status"], "not_recorded")
 
+    def test_gaps_in_the_sound_keep_their_length(self):
+        host, cid, _ = host_with("Dadi")
+        gap = sound("webm", "-af", "aselect='lt(t,0.5)+gt(t,1.5)'", "-c:a", "libopus")
+        save(host, cid, gap)
+        self.assertAlmostEqual(member(host, cid, "Aarav")["recording"]["duration_sec"], 2, delta=0.15)
+
     def test_a_broken_file_fails_and_keeps_the_good_one(self):
         host, cid, _ = host_with("Dadi")
         save(host, cid, sound("webm", "-c:a", "libopus"))

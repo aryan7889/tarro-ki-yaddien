@@ -59,9 +59,10 @@ def make_playable(original):
     with source.open("rb") as file:
         reader, _ = kind_of(file.read(16))
     target = folder() / f"{uuid.uuid4().hex}.mp3"
+    # aresample fills places where a phone sent no sound, so every later moment keeps its time.
     try:
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", reader, "-i", str(source), "-map", "0:a:0", "-ac", "1",
-                        "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "4", str(target)],
+                        "-map_metadata", "-1", "-af", "aresample=async=1:first_pts=0", "-c:a", "libmp3lame", "-q:a", "4", str(target)],
                        capture_output=True, check=True, timeout=600)
         length = seconds(target)
         if length < 0.5:

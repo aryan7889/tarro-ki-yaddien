@@ -9,7 +9,7 @@ interface Props {
 }
 
 const RAIL = [
-  { id: 'listening', label: 'Listening', detail: 'Following everyone', Icon: Ear },
+  { id: 'listening', label: 'Listening', detail: 'Following your story', Icon: Ear },
   { id: 'processing', label: 'Processing', detail: 'Working out a reply', Icon: Sparkles },
   { id: 'speaking', label: 'Speaking', detail: 'Talking to the group', Icon: AudioLines },
   { id: 'idle', label: 'Idle', detail: 'Waiting for you', Icon: Moon },

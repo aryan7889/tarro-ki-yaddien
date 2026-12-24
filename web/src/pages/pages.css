@@ -61,7 +61,7 @@ fieldset + .form-fields { margin-top: 36px; }
 .room .studio { grid-template-rows: 1fr; }
 .room .page { background: none; }
 .room .page > main { display: grid; padding: 0; }
-.room .deck { padding-top: 30px; }
+.room:not([data-type='memory']) .deck { padding-top: 30px; }
 .room .deck[data-solo='true'] { grid-template-columns: 1fr; }
 .room .deck .count { margin-left: 8px; font-size: var(--size-note); }
 .room .deck h2 { font-size: var(--title-4); font-weight: var(--w-title); line-height: 1.4; letter-spacing: -0.01em; }
@@ -73,6 +73,22 @@ fieldset + .form-fields { margin-top: 36px; }
 .invite-main strong { font-size: var(--size-body); color: var(--ink); overflow-wrap: anywhere; }
 .invite-main input { width: 100%; min-height: 28px; padding: 0; border: 0; background: none; color: var(--ink-2); font: var(--size-note) var(--mono); text-overflow: ellipsis; }
 .invite-actions { display: flex; gap: 8px; }
+
+/* ---------- your story ---------- */
+.room .transcript-scroll:has(.welcome) { mask-image: none; }
+.room .welcome h2 { font-size: clamp(1.9rem, 3.2vw, 2.9rem); }
+.story-setup, .story-actions { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
+.story-setup { margin-top: 22px; max-width: 520px; }
+.story-setup .field { flex: 1 1 210px; }
+.story-file { position: relative; cursor: pointer; }
+.story-setup .story-file { min-height: var(--control-h); }
+.story-file:focus-within { outline: 2px solid var(--focus); outline-offset: 3px; }
+.welcome .story-privacy { margin-top: 14px; font-size: var(--size-note); color: var(--ink-3); }
+.story-card { margin-top: 20px; max-width: 520px; padding: 18px; border-radius: var(--r-m); border: 1px solid var(--line-strong); background: var(--glass); }
+.story-card h3 { margin: 0; font: var(--w-title) var(--title-4) var(--display); }
+.story-card p, .welcome .story-card p { margin-top: 12px; font-size: var(--size-note); color: var(--ink-2); }
+.story-actions { margin-top: 14px; }
+.player { display: block; width: 100%; height: 44px; margin-top: 14px; }
 
 @media (max-width: 960px) {
   .page > main.home { grid-template-columns: minmax(0, 1fr); }
@@ -90,4 +106,5 @@ fieldset + .form-fields { margin-top: 36px; }
   .invite-actions { width: 100%; }
   .invite-actions .btn { flex: 1; }
 }
-@media (max-width: 820px) { .room .deck { padding-bottom: calc(28px + env(safe-area-inset-bottom)); } }
+@media (max-width: 820px) { .room:not([data-type='memory']) .deck { padding-bottom: calc(28px + env(safe-area-inset-bottom)); } }
+@media (max-width: 820px) { .room .transcript:has(.welcome, .epilogue) { height: auto; padding-bottom: 28px; } }

@@ -2,7 +2,12 @@
 export type ConversationType = 'memory' | 'family' | 'friends' | 'work';
 export interface Person { id: string; name: string; relation: string; portrait: number; photo_url: string | null }
 export interface SavedPerson extends Person { other_names: string[] }
-export interface Member { id: string; person: Person; joined: boolean; status: string }
+export interface Recording { id: string; status: 'processing' | 'saved' | 'failed'; error: string | null; duration_sec: number | null }
+export interface Member {
+  id: string; person: Person; joined: boolean;
+  status: 'not_recorded' | 'recording' | Recording['status'];
+  recording: Recording | null;
+}
 export interface Conversation {
   id: string; type: ConversationType; title: string; question: string; status: string; created_at: number;
   /** The member this phone or browser is. */
@@ -59,6 +64,17 @@ export const api = {
     post<{ id: string; links: JoinLink[] }>('/conversations', body),
   addMember: (conversationId: string, personId: string) => post<JoinLink>(`/conversations/${conversationId}/members`, { id: personId }),
   newLink: (memberId: string) => post<JoinLink>(`/members/${memberId}/link`),
+  live: (id: string, language: string, state: string, sound: Uint8Array<ArrayBuffer>) =>
+    call<{ events: { id: string; text: string; final: boolean }[]; available: boolean }>(
+      `/conversations/${id}/live?language=${language}&state=${state}`, { method: 'POST', body: sound, headers: { 'Content-Type': 'application/octet-stream' } }),
+  saveRecording: (id: string, language: string, sound: Blob) => {
+    const form = new FormData();
+    form.set('file', sound, 'recording');
+    return call<{ id: string }>(`/conversations/${id}/recordings?language=${language}`, { method: 'POST', body: form });
+  },
+  retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
+  deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
+  recordingUrl: (id: string) => `/api/recordings/${id}/audio`,
   join: (token: string) => post<{ conversation_id: string }>(`/join/${encodeURIComponent(token)}`),
 };
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.');

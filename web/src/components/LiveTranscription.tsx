@@ -10,13 +10,16 @@ interface Props {
   state: Pick<ConversationState, 'status' | 'muted' | 'segments' | 'live' | 'participants' | 'media' | 'activeSpeakerId' | 'problem'>;
   simulated: boolean;
   getLevel(): number;
-  onEdit(id: string, text: string): void;
+  /** Left out where corrections would be lost. */
+  onEdit?(id: string, text: string): void;
   onOpenMedia(id: string): void;
+  /** Replaces the text shown before the recording starts. */
+  welcome?: ReactNode;
   /** Shown after the last line once the recording has ended. */
   epilogue?: ReactNode;
 }
 
-export function LiveTranscription({ state, simulated, getLevel, onEdit, onOpenMedia, epilogue }: Props) {
+export function LiveTranscription({ state, simulated, getLevel, onEdit, onOpenMedia, welcome, epilogue }: Props) {
   const { status, muted, segments, live, participants, media } = state;
   const scroller = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -68,7 +71,7 @@ export function LiveTranscription({ state, simulated, getLevel, onEdit, onOpenMe
       {status === 'paused' && <CapturedSoFar segments={segments} nameOf={(id) => nameOf(id, participants)} />}
 
       <div className="transcript-scroll" ref={scroller} onScroll={onScroll} tabIndex={0} role="log" aria-label="Transcript">
-        {status === 'ready' ? (
+        {status === 'ready' ? welcome ?? (
           <div className="welcome">
             <h2>Talk it through. Every word lands here.</h2>
             <p>
@@ -87,8 +90,8 @@ export function LiveTranscription({ state, simulated, getLevel, onEdit, onOpenMe
                 speaker={participants.find((p) => p.id === s.speakerId)}
                 media={media.filter((m) => m.segmentId === s.id)}
                 editing={editing?.id === s.id ? editing : null}
-                onStartEdit={(word) => setEditing({ id: s.id, word })}
-                onSave={(text) => { onEdit(s.id, text); setEditing(null); }}
+                onStartEdit={onEdit && ((word) => setEditing({ id: s.id, word }))}
+                onSave={(text) => { onEdit?.(s.id, text); setEditing(null); }}
                 onCancel={() => setEditing(null)}
                 onOpenMedia={onOpenMedia}
               />
@@ -152,7 +155,7 @@ interface LineProps {
   speaker?: Participant;
   media: MediaItem[];
   editing: { word?: string } | null;
-  onStartEdit(word?: string): void;
+  onStartEdit?(word?: string): void;
   onSave(text: string): void;
   onCancel(): void;
   onOpenMedia(id: string): void;
@@ -166,7 +169,7 @@ function Line({ segment, speaker, media, editing, onStartEdit, onSave, onCancel,
       <div className="line-main">
         <Meta name={name} startMs={segment.startMs}>
           {segment.originalText && <span className="edited" title={`Heard as: ${segment.originalText}`}>Corrected</span>}
-          {!editing && (
+          {!editing && onStartEdit && (
             <button type="button" className="edit" onClick={() => onStartEdit()} aria-label={`Correct ${name}'s line at ${formatDuration(segment.startMs)}`}>
               <Pencil size={14} aria-hidden="true" /> Correct
             </button>
@@ -175,7 +178,7 @@ function Line({ segment, speaker, media, editing, onStartEdit, onSave, onCancel,
         {editing ? (
           <Editor segment={segment} word={editing.word} onSave={onSave} onCancel={onCancel} />
         ) : (
-          <p className="line-text"><WithUncertain segment={segment} onPick={onStartEdit} /></p>
+          <p className="line-text"><WithUncertain segment={segment} onPick={(word) => onStartEdit?.(word)} /></p>
         )}
         {media.length > 0 && (
           <div className="line-media">

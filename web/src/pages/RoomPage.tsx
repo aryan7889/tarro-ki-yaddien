@@ -7,12 +7,13 @@ import { ParticipantCard } from '../components/ParticipantCard';
 import { Invites } from './Invites';
 import { Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
-import { asParticipant, NOTICE, rememberLink, typeLabel } from './people';
+import { StoryRoom } from './StoryRoom';
+import { asParticipant, memberStatus, NOTICE, rememberLink, typeLabel } from './people';
 
 const REFRESH_MS = 3000;
 const silent = () => 0;
 
-/** The conversation room. Who has joined appears by itself. Recording arrives with build step 2. */
+/** The conversation room. Who has joined appears by itself. */
 export function RoomPage({ id }: { id: string }) {
   const [room, setRoom] = useState<Conversation>();
   const [problem, setProblem] = useState<unknown>(null);
@@ -34,35 +35,42 @@ export function RoomPage({ id }: { id: string }) {
 
   const me = room.members.find((m) => m.id === room.me)!;
   const joined = room.members.filter((m) => m.joined).length;
+  const deck = (
+    <>
+      <section className="people" aria-labelledby="people-title">
+        <div className="deck-head">
+          <h2 id="people-title">People <span className="count" aria-live="polite">{joined} of {room.members.length} joined</span></h2>
+          {room.is_host && <button type="button" className="btn small" onClick={() => setAdding(true)}><UserPlus size={16} aria-hidden="true" /> Add person</button>}
+        </div>
+        <ul className="people-list" data-many={room.members.length > 5}>
+          {room.members.map((m) => (
+            <ParticipantCard key={m.id} person={asParticipant(m)} speaking={false} sessionLive={false} getLevel={silent} status={memberStatus(m)} />
+          ))}
+        </ul>
+      </section>
+      {room.is_host && <Invites conversation={room} />}
+    </>
+  );
   return (
-    <div className="room">
-      <div className="studio" data-status="ready">
+    <div className="room" data-type={room.type}>
+      <div className="studio">
         <Page title={room.title} action={<span className="room-type">{typeLabel(room.type)}</span>}>
           <main>
-            <div className="stage">
-              <AIAvatar state="idle" getLevel={silent} />
-              <section className="transcript">
-                <div className="welcome">
-                  <h2>{room.question || room.title}</h2>
-                  <p>You are here as {me.person.name}. {NOTICE(room.type)}</p>
-                  <p className="room-next">Recording is not connected yet.</p>
+            {room.type === 'memory' ? <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom> : (
+              <>
+                <div className="stage">
+                  <AIAvatar state="idle" getLevel={silent} />
+                  <section className="transcript">
+                    <div className="welcome">
+                      <h2>{room.question || room.title}</h2>
+                      <p>You are here as {me.person.name}. {NOTICE(room.type)}</p>
+                      <p className="room-next">Recording on boards is not connected yet.</p>
+                    </div>
+                  </section>
                 </div>
-              </section>
-            </div>
-            <div className="deck" data-solo={!room.is_host}>
-              <section className="people" aria-labelledby="people-title">
-                <div className="deck-head">
-                  <h2 id="people-title">People <span className="count" aria-live="polite">{joined} of {room.members.length} joined</span></h2>
-                  {room.is_host && <button type="button" className="btn small" onClick={() => setAdding(true)}><UserPlus size={16} aria-hidden="true" /> Add person</button>}
-                </div>
-                <ul className="people-list" data-many={room.members.length > 5}>
-                  {room.members.map((m) => (
-                    <ParticipantCard key={m.id} person={asParticipant(m)} speaking={false} sessionLive={false} getLevel={silent} status={m.joined ? 'Not recorded' : 'Not joined yet'} />
-                  ))}
-                </ul>
-              </section>
-              {room.is_host && <Invites conversation={room} />}
-            </div>
+                <div className="deck" data-solo={!room.is_host}>{deck}</div>
+              </>
+            )}
           </main>
         </Page>
       </div>

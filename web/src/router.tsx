@@ -8,7 +8,7 @@ export const BOARDS = '/boards';
 export const NEW = '/new';
 export const NEW_BOARD = '/new/board';
 export const roomPath = (id: string) => `/c/${id}`;
-/** The studio with its demo script. Build step 2 moves its recorder into the room. */
+/** The studio with its demo script. Nothing links to it. */
 export const CONVERSATION = '/conversation';
 
 /** Returns false to stay. Set by a screen that would lose something. */

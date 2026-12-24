@@ -4,7 +4,16 @@ import { formatDuration } from '../state/format';
 import type { SessionStatus } from '../state/types';
 import { Modal } from './Modal';
 
+const CONVERSATION_TEXT = {
+  start: 'Start conversation', again: 'New conversation', endTitle: 'End this conversation?',
+  endBody: 'Recording stops for everyone and can’t be resumed. The transcript and shared media stay here.',
+  stay: 'Keep talking', end: 'End conversation',
+};
+
 interface Props {
+  text?: typeof CONVERSATION_TEXT;
+  /** The start button waits, for example while the browser asks for the microphone. */
+  busy?: boolean;
   status: SessionStatus;
   muted: boolean;
   getElapsed(): number;
@@ -18,7 +27,7 @@ interface Props {
 
 export function ConversationControls(p: Props) {
   const [confirming, setConfirming] = useState(false);
-  const { status, muted } = p;
+  const { status, muted, text = CONVERSATION_TEXT } = p;
   const running = status === 'live' || status === 'paused';
   return (
     <div className="controls" role="group" aria-label="Recording controls" data-status={status}>
@@ -30,7 +39,7 @@ export function ConversationControls(p: Props) {
         </button>
       )}
       {status === 'ready' && (
-        <button type="button" className="ctl main" onClick={p.onStart}><Play size={20} aria-hidden="true" /><span>Start conversation</span></button>
+        <button type="button" className="ctl main" disabled={p.busy} onClick={p.onStart}><Play size={20} aria-hidden="true" /><span>{text.start}</span></button>
       )}
       {status === 'live' && (
         <button type="button" className="ctl main" onClick={p.onPause}><Pause size={20} aria-hidden="true" /><span>Pause</span></button>
@@ -42,15 +51,15 @@ export function ConversationControls(p: Props) {
         <button type="button" className="ctl end" onClick={() => setConfirming(true)}><Square size={18} aria-hidden="true" /><span>End</span></button>
       )}
       {status === 'ended' && (
-        <button type="button" className="ctl main" onClick={p.onReset}><RotateCcw size={19} aria-hidden="true" /><span>New conversation</span></button>
+        <button type="button" className="ctl main" onClick={p.onReset}><RotateCcw size={19} aria-hidden="true" /><span>{text.again}</span></button>
       )}
       {confirming && (
-        <Modal label="End this conversation?" className="narrow" onClose={() => setConfirming(false)}>
-          <h2>End this conversation?</h2>
-          <p>Recording stops for everyone and can’t be resumed. The transcript and shared media stay here.</p>
+        <Modal label={text.endTitle} className="narrow" onClose={() => setConfirming(false)}>
+          <h2>{text.endTitle}</h2>
+          <p>{text.endBody}</p>
           <div className="modal-actions">
-            <button type="button" className="btn" autoFocus onClick={() => setConfirming(false)}>Keep talking</button>
-            <button type="button" className="btn danger" onClick={() => { setConfirming(false); p.onEnd(); }}>End conversation</button>
+            <button type="button" className="btn" autoFocus onClick={() => setConfirming(false)}>{text.stay}</button>
+            <button type="button" className="btn danger" onClick={() => { setConfirming(false); p.onEnd(); }}>{text.end}</button>
           </div>
         </Modal>
       )}
