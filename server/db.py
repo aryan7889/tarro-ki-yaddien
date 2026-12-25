@@ -89,6 +89,11 @@ CREATE TABLE IF NOT EXISTS card_designs (
   UNIQUE (card_type, source_id, person_id));
 CREATE TRIGGER IF NOT EXISTS forget_designs AFTER DELETE ON recordings
   BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
+-- The picture of the shared postcard can hold something from any story, so it goes with each of them, and is made again.
+CREATE TRIGGER IF NOT EXISTS forget_shared_design AFTER DELETE ON recordings
+  BEGIN DELETE FROM card_designs WHERE card_type = 'shared' AND conversation_id = (SELECT conversation_id FROM members WHERE id = old.member_id); END;
+CREATE TRIGGER IF NOT EXISTS forget_compared_design AFTER DELETE ON comparisons
+  BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
 
 -- Memory Scrapbook: {point ref: {page, drawings}} as JSON. It belongs to the points of this recording.
 CREATE TABLE IF NOT EXISTS scrapbooks (

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, board, cards, comparison, db, live, photos, story, translation
+from server import audio, board, cards, comparison, db, live, photos, shared, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -545,6 +545,14 @@ def compare_now(conversation_id: str, jobs: BackgroundTasks, device: Device):
         comparison.begin(con, conversation_id)
     jobs.add_task(comparison.run, conversation_id)
     return {"id": conversation_id}
+
+
+@app.get("/api/conversations/{conversation_id}/shared")
+def get_shared(conversation_id: str, device: Device):
+    """One postcard with every moment of the conversation. All members can see it."""
+    with db.connect() as con:
+        as_storyteller(con, device, conversation_id)
+        return shared.postcard(con, conversation_id)
 
 
 @app.get("/api/conversations/{conversation_id}/missed/{member_id}")

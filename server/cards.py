@@ -40,13 +40,19 @@ def photo_ref(photo_id):
 
 
 def _content(con, design):
-    row = con.execute("SELECT title, original_path, levels FROM recordings WHERE id = ?", (design["source_id"],)).fetchone()
-    points = con.execute("SELECT position, text FROM points WHERE recording_id = ? ORDER BY position", (design["source_id"],)).fetchall()
+    if design["card_type"] == "shared":
+        from server import shared  # it uses this module too
+        row, (title, points) = None, shared.content(con, design)
+    else:
+        row = con.execute("SELECT title, original_path, levels FROM recordings WHERE id = ?", (design["source_id"],)).fetchone()
+        title = row["title"]
+        points = {f"p{p['position']}": p["text"] for p in con.execute(
+            "SELECT position, text FROM points WHERE recording_id = ? ORDER BY position", (design["source_id"],))}
     photos = con.execute("SELECT id, caption FROM photos WHERE conversation_id = ? AND removed_at IS NULL AND caption != '' LIMIT 30",
                          (design["conversation_id"],)).fetchall()
     recent = con.execute("SELECT layout, colours FROM card_designs WHERE conversation_id = ? AND layout IS NOT NULL "
                          "ORDER BY created_at DESC LIMIT ?", (design["conversation_id"], RECENT)).fetchall()
-    return row, {"title": row["title"], "points": {f"p{p['position']}": p["text"] for p in points},
+    return row, {"title": title, "points": points,
                  "photos": {photo_ref(p["id"]): p["caption"] for p in photos}}, [dict(r) for r in recent]
 
 
@@ -60,7 +66,7 @@ def _make(design_id):
             row, content, recent = _content(con, design)
         made = None
         try:
-            if row["levels"] == "[]":
+            if row and row["levels"] == "[]":
                 levels = json.dumps(audio.loudness(row["original_path"]))
                 with db.connect() as con:
                     con.execute("UPDATE recordings SET levels = ? WHERE id = ?", (levels, design["source_id"]))

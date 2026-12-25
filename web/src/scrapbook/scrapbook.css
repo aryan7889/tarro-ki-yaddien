@@ -168,6 +168,29 @@
 .sb-people ul { display: flex; flex-wrap: wrap; gap: 6px 12px; margin: 6px 0 0; padding: 0; list-style: none; }
 .sb-people li { display: flex; align-items: center; gap: 6px; }
 
+/* ---------- the shared postcard ---------- */
+.sb-moments { flex: 1 1 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 14px; min-height: 0; margin: 0; padding: 0; list-style: none; }
+.sb-moments[data-keep='true'] { flex: none; }
+[data-wide='true'] .sb-spread[data-kind='moments'] .sb-board { margin-left: 0; }
+[data-wide='false'] .sb-spread[data-kind='moments'] { grid-template-rows: minmax(0, 1fr); }
+[data-wide='false'] .sb-spread[data-kind='moments'] .sb-half { padding: 14px 12px 14px 18px; border-radius: 6px 16px 16px 6px; }
+[data-wide='false'] .sb-spread[data-kind='moments'] .sb-board { flex-direction: column; }
+.sb .sb-moment { flex: none; translate: none; }
+.sb .sb-moment .sb-sheet { height: auto; gap: 8px; padding: 14px 12px 11px 14px; }
+.sb-moment[data-look='torn'] .sb-sheet { padding-bottom: 17px; }
+.sb-moment ul { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.sb-moment li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.sb .sb-moment .voice { width: 44px; height: 44px; }
+.sb-moment .sb-sheet p { flex: none; margin: 0; padding: 0; overflow: visible; font-size: calc(1rem * var(--fit, 1)); line-height: 1.32; overflow-wrap: anywhere; }
+.sb-kind { font: 700 0.84rem / 1.2 var(--hand); color: var(--sb-pen); }
+.sb-who { display: flex; align-items: center; gap: 6px; margin-top: 1px; font: 600 0.84rem / 1.25 var(--hand); color: var(--sb-pen); }
+.sb-who .sb-face { width: 19px; height: 19px; }
+.sb-moment .sb-sheet .sb-absent { font: 500 0.875rem / 1.3 var(--text); color: var(--sb-ink-2); }
+.sb-everyone { display: flex; flex: 1; flex-wrap: wrap; align-content: center; justify-content: center; gap: 12px; }
+.sb-everyone > span { width: 84px; height: 84px; padding: 5px; rotate: var(--tilt); background: var(--sb-white); box-shadow: 0 5px 11px color-mix(in srgb, var(--sb-shade) 40%, transparent); }
+.sb-everyone .portrait { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sb-people p { margin: 8px 0 0; }
+
 /* ---------- turning and choosing pages ---------- */
 .sb-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; padding: 0 12px; }
 .sb-step, .sb-controls .voice { min-height: 48px; }

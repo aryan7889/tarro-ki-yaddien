@@ -113,6 +113,8 @@ def run(conversation_id):
                 con.execute("DELETE FROM comparisons WHERE conversation_id = ? AND id != ?", (conversation_id, version["id"]))
                 con.execute("UPDATE comparisons SET status = 'ready' WHERE id = ?", (version["id"],))
             _add_notes(conversation_id)  # the comparison is already on the screen, so a problem here can block nothing
+            from server import shared  # it uses this module too
+            shared.design(conversation_id)
             return
 
 

@@ -12,7 +12,7 @@ import config
 import points
 import transcribe
 
-from server import audio, cards, comparison, db, scrapbook
+from server import audio, cards, comparison, db, scrapbook, shared
 
 LONGEST = 2 * 3600   # Sarvam's limit for one file
 SILENCE = -50        # dB; not even whispering is quieter than this
@@ -179,3 +179,4 @@ def resume_unfinished():
     cards.resume_unfinished()
     scrapbook.resume_unfinished()
     comparison.resume_unfinished()
+    shared.resume_unfinished()

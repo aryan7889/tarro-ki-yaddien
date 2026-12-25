@@ -72,6 +72,9 @@ The full spec is `docs/spec.pdf`.
   twice. When people differ, all versions are shown and none is called right, also for someone who told none of them. A timeline gap means the order
   of telling only. If a translation makes two versions the same, the note keeps the original words. Marks belong to one person.
   `layout.ts` gives every note its own column, so notes never cover each other.
+- The shared postcard ("Everyone" tab) is `server/shared.py` with `web/src/scrapbook/Shared.tsx`, `SharedPages.tsx` and `moments.ts`. It shows every moment
+  once with everyone's own words and a voice button each; plain code orders the moments and plans the pages. The AI only designs the
+  cover picture, once per comparison and never from a disputed moment. It is deleted when any story it came from is deleted.
 - Reading language: `server/translation.py` translates points, titles, captions and the comparison once per language, when someone asks, and
   the table `translations` forgets them with their source. The saved words never change. `engine/translate.py` sends one line at a time
   (several at once lose lines) and checks each result, because Sarvam Translate adds words nobody said. Never show an unchecked one.
@@ -91,7 +94,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

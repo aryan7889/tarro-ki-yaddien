@@ -17,9 +17,9 @@ export interface Keepsake { photos: Photo[]; drawings: StickerName[] }
 export type Page = { kind: 'cover'; title: string; photo: Photo | null } | ({ kind: 'notes'; title: string; leftKeep: Keepsake | null; rightKeep: Keepsake | null } & NotesPage);
 
 const PAPERS = ['kraft', 'cream', 'moss', 'clay', 'sky', 'linen', 'night'] as const;
-const LOOKS = ['white', 'ruled', 'torn', 'grid', 'butter', 'blush'] as const;
-const pick = <T,>(list: readonly T[], n: number) => list[n % list.length]!;
-const tilt = (n: number, most: number): CSSProperties => ({ '--tilt': `${((((n * 37) % 21) / 10 - 1) * most).toFixed(2)}deg` } as CSSProperties);
+export const LOOKS = ['white', 'ruled', 'torn', 'grid', 'butter', 'blush'] as const;
+export const pick = <T,>(list: readonly T[], n: number) => list[n % list.length]!;
+export const tilt = (n: number, most: number): CSSProperties => ({ '--tilt': `${((((n * 37) % 21) / 10 - 1) * most).toFixed(2)}deg` } as CSSProperties);
 
 /** The words shrink a little before they would ever be cut off. */
 function Words({ text }: { text: string }) {
@@ -65,7 +65,7 @@ function Note({ point, n, book, drawing, mini }: { point: BookPoint; n: number; 
   );
 }
 
-function Polaroid({ photo, n, children }: { photo?: Photo; n: number; children?: ReactNode }) {
+export function Polaroid({ photo, n, children }: { photo?: Photo; n: number; children?: ReactNode }) {
   const shape = photo ? Math.min(1.35, Math.max(0.78, photo.width / photo.height)) : 1.1;
   return (
     <figure className="sb-photo" style={{ ...tilt(n, 4), '--shape': shape } as CSSProperties}>
@@ -76,13 +76,13 @@ function Polaroid({ photo, n, children }: { photo?: Photo; n: number; children?:
   );
 }
 
-function Keepsakes({ keep, n, book }: { keep: Keepsake; n: number; book: Book }) {
+export function Keepsakes({ keep, n, book }: { keep: Keepsake; n: number; book?: Book }) {
   const nothing = !keep.photos.length && !keep.drawings.length;
   return (
     <div className="sb-keep" data-count={keep.photos.length}>
       {keep.photos.map((p, i) => <Polaroid key={p.id} photo={p} n={n + i * 3 + 1} />)}
       {keep.drawings.map((d, i) => <span key={d} className="sb-cut" style={tilt(n + i * 5, 9)}><PixelSticker name={d} /></span>)}
-      {nothing && <figure className="sb-voice" style={tilt(n, 3)}><VoicePatternView pattern={n % 2 ? 'rangoli' : 'skyline'} levels={book.card.levels} /><figcaption>{book.member.person.name}’s voice, as a pattern</figcaption><i className="sb-tape" data-tape={n % 4} /></figure>}
+      {nothing && book && <figure className="sb-voice" style={tilt(n, 3)}><VoicePatternView pattern={n % 2 ? 'rangoli' : 'skyline'} levels={book.card.levels} /><figcaption>{book.member.person.name}’s voice, as a pattern</figcaption><i className="sb-tape" data-tape={n % 4} /></figure>}
     </div>
   );
 }
@@ -90,7 +90,7 @@ function Keepsakes({ keep, n, book }: { keep: Keepsake; n: number; book: Book })
 const DOODLES = ['M20 4l4.500 10.500L36 16l-8.500 7.500L30 35l-10-6-10 6 2.500-11.500L4 16l11.500-1.500Z', 'M20 34C2 22 6 7 14 7c4 0 6 4 6 6 0-2 2-6 6-6 8 0 12 15-6 27Z',
   'M3 22c4-10 8-10 9 0s6 10 8 0 6-10 8 0 5 8 9-1', 'M20 3v12M20 25v12M3 20h12M25 20h12M9 9l5 5M26 26l5 5M31 9l-5 5M14 26l-5 5', 'M4 30C10 12 22 8 35 11M27 4l8.500 7-7 8.500'];
 const SCRAPS = ['--sb-tape-3', '--sb-butter', '--sb-blush', '--sb-rule', '--sb-tape-2'];
-const Doodle = ({ n }: { n: number }) => <svg className="sb-doodle" viewBox="0 0 40 40" style={tilt(n, 12)} aria-hidden="true"><path d={pick(DOODLES, n)} /></svg>;
+export const Doodle = ({ n }: { n: number }) => <svg className="sb-doodle" viewBox="0 0 40 40" style={tilt(n, 12)} aria-hidden="true"><path d={pick(DOODLES, n)} /></svg>;
 
 /** The collage on one half. keep is null when the notes need all the room. */
 function Half({ points, keep, n, book, mini, flip }: { points: BookPoint[]; keep: Keepsake | null; n: number; book: Book; mini: boolean; flip: boolean }) {
@@ -124,19 +124,18 @@ function Receipt({ book, title, count }: { book: Book; title: string; count: num
   );
 }
 
-/** The picture of this person's own postcard, reused on the cover when there is no photo. */
-function CoverScene({ book }: { book: Book }) {
-  const text = book.card.design?.openui;
+/** The picture of a saved OpenUI design, reused on the cover when there is no photo. */
+export function DesignScene({ text, otherwise }: { text: string | null | undefined; otherwise: ReactNode }) {
   let card: PostcardProps | undefined;
   try {
     if (text) card = createParser(postcardLibrary.toJSONSchema() as never, 'Postcard').parse(text).root?.props as unknown as PostcardProps;
-  } catch { /* the voice pattern is shown instead */ }
+  } catch { /* otherwise is shown instead */ }
   const scene = (card?.parts as Part[] | undefined)?.find((p) => p?.typeName === 'Scene') as unknown as Part<SceneProps> | undefined;
-  if (!card || !scene) return <Keepsakes keep={{ photos: [], drawings: [] }} n={1} book={book} />;
+  if (!card || !scene) return otherwise;
   return <div className="sb-keep" data-count="1"><Polaroid n={4}><div className="sb-scene" data-colours={card.colours}><SceneView time={scene.props.time} ground={scene.props.ground} stickers={scene.props.stickers.map((s) => s.props)} canvas="normal" /></div></Polaroid></div>;
 }
 
-const dateOf = (seconds: number, options: Intl.DateTimeFormatOptions) => new Date(seconds * 1000).toLocaleDateString('en-IN', options);
+export const dateOf = (seconds: number, options: Intl.DateTimeFormatOptions) => new Date(seconds * 1000).toLocaleDateString('en-IN', options);
 
 function Cover({ book, photo }: { book: Book; photo: Photo | null }) {
   const { room, member, card } = book, { name } = member.person;
@@ -153,16 +152,17 @@ function Cover({ book, photo }: { book: Book; photo: Photo | null }) {
         </div>
       </div>
       <div className="sb-half" data-side="right">
-        <div className="sb-cover-picture">{photo ? <div className="sb-keep" data-count="1"><Polaroid photo={photo} n={4} /></div> : <CoverScene book={book} />}</div>
+        <div className="sb-cover-picture">{photo ? <div className="sb-keep" data-count="1"><Polaroid photo={photo} n={4} /></div> : <DesignScene text={book.card.design?.openui} otherwise={<Keepsakes keep={{ photos: [], drawings: [] }} n={1} book={book} />} />}</div>
         {others.length > 0 && <div className="sb-people"><span>Together with</span><ul>{others.slice(0, 7).map((m) => <li key={m.id}><span className="sb-face"><Portrait person={asParticipant(m)} /></span>{m.person.name}</li>)}{others.length > 7 && <li>and {others.length - 7} more</li>}</ul></div>}
       </div>
     </>
   );
 }
 
+export const paperOf = (seed: number, index: number) => pick(PAPERS, seed + index * (seed % 2 ? 1 : 6));
 /** One open page of the book: two halves with a fold between them. mini draws it for the overview, without sound. */
 export function Spread({ page, index, book, mini = false }: { page: Page; index: number; book: Book; mini?: boolean }) {
-  const paper = pick(PAPERS, book.seed + index * (book.seed % 2 ? 1 : 6)), n = book.seed % 97 + index * 7;
+  const paper = paperOf(book.seed, index), n = book.seed % 97 + index * 7;
   return (
     <div className="sb-spread" data-paper={paper} data-kind={page.kind}>
       {page.kind === 'cover' ? <Cover book={book} photo={page.photo} /> : (

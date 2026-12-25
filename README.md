@@ -29,6 +29,8 @@ the three stories side by side, and every line plays the voice of the person who
    remember the same thing differently. It never says who is right.
    It hangs on a corkboard, "What I Missed": open a note to hear the voice and read the words around it, then mark it as
    remembered, unclear or not useful.
+6. **Open everyone's postcard.** One book holds the whole story: every moment once, who told it, whose story does not have it, and a
+   button for each voice.
 
 It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
 
@@ -157,7 +159,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared
 ```
 
 The pages, from `web/`:
@@ -209,6 +211,6 @@ In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 che
 | Comparison: missed and told differently | Ready |
 | "What I Missed", a corkboard of notes to open, hear and mark | Ready |
 | Reading the family's words in another language | Ready |
-| Designed postcards for missed and shared moments | Next |
+| The shared postcard, with every moment and every voice once | Ready |
 | Family and friends boards: one person speaks about many, and each gets only their part | Can be set up, but not recorded yet |
 | Work boards with a login | Planned, switched off |

@@ -1,4 +1,5 @@
 /** Talks to the app's server. Types follow the server's JSON in server/app.py. */
+import type { Moment } from './scrapbook/moments.ts';
 import type { Sorted } from './scrapbook/pages.ts';
 
 export type ConversationType = 'memory' | 'family' | 'friends' | 'work';
@@ -32,6 +33,9 @@ export interface Conversation {
   /** The member this phone or browser is. */
   me: string; is_host: boolean; members: Member[]; photos: Photo[];
 }
+/** Every moment once, in the order it was told. stories: the members whose story is in it. not_told: whose story does not have this
+ *  moment. moments is empty until the stories are compared. */
+export interface SharedCard { stories: string[]; moments: Moment[]; design: { openui: string | null; status: 'designing' | 'ready' | 'simple' } | null }
 /** excerpt: the sentences around it, as they were heard. said marks the ones this point comes from. */
 export interface SaidPoint { id: string; member_id: string; text: string; clip_url: string }
 export interface ProvedPoint extends SaidPoint { start_sec: number; excerpt: { text: string; said: boolean }[] }
@@ -155,6 +159,7 @@ export const api = {
   postcards: (conversationId: string) => call<Postcard[]>(`/conversations/${conversationId}/postcards`),
   words: (conversationId: string, language: string) => call<Translation>(`/conversations/${conversationId}/words?language=${language}`),
   compare: (conversationId: string) => post<{ id: string }>(`/conversations/${conversationId}/compare`),
+  shared: (conversationId: string) => call<SharedCard>(`/conversations/${conversationId}/shared`),
   board: (conversationId: string, memberId: string) => call<Board>(`/conversations/${conversationId}/board/${memberId}`),
   markNote: (conversationId: string, key: string, mark: BoardNote['mark']) =>
     call<{ key: string }>(`/conversations/${conversationId}/board/marks`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, mark }) }),
