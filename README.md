@@ -33,7 +33,7 @@ the three stories side by side, and every line plays the voice of the person who
    button for each voice.
 
 **On a board** one person speaks about many people in one go. The app sorts every line to the person it is for, and holds each
-line it is not sure about until the speaker chooses. Only the speaker sees the note.
+line it is not sure about until the speaker chooses. Each person gets a private card with only their own lines.
 
 It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
 
@@ -164,7 +164,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private
 ```
 
 The pages, from `web/`:
@@ -209,10 +209,14 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 - To do its work, the app sends audio and text to Sarvam. Photos are not sent, but their captions are.
 - With `--tunnel`, everything people open or upload travels through Cloudflare.
 - Everyone in a memory conversation can see and hear everything in it. The recording screen says so before anyone speaks.
-- A note on a board, its lines and its recording can be opened only by the person who recorded it. Other members are not told that
+- A whole note on a board and its recording can be opened only by the person who recorded it. Other members are not told that
   it exists.
 - A join link opens the conversation without a password, so share it only with that person. The app stores only a hash of it.
 - Hidden details inside a photo, such as the place where it was taken, are removed before it is saved.
+- A private card and its clips open only for the person they are for. If they share it, the people on that board can open that
+  card and its clips, and nothing else. Taking a line back removes it from the card, but the person may already have heard it.
+- A join link opens the app as that person, and the host of a conversation can make a new link for anyone in it. So the host could
+  open someone's private cards that way. Only a login will close this gap.
 
 ## What is ready
 
@@ -228,5 +232,5 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 | Reading the family's words in another language | Ready |
 | The shared postcard, with every moment and every voice once | Ready |
 | Family and friends boards: record a note, and the app sorts each line to the person it is for | Ready |
-| Private cards: each person gets only their own lines | Not ready. Nothing on a board is sent to anyone yet |
+| Private cards: each person gets only their own lines, the speaker can take a line back, the receiver can share the card | Ready |
 | Work boards with a login | Planned, switched off |

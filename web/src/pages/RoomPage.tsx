@@ -6,6 +6,7 @@ import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
 import { Postcards } from '../components/Postcards';
 import { BoardNotes } from './BoardNotes';
+import { CardInbox } from './CardInbox';
 import { Invites } from './Invites';
 import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
@@ -65,7 +66,10 @@ export function RoomPage({ id }: { id: string }) {
                 <MemoryWall room={room} onChanged={load} />
               </>
             ) : (
-              <BoardNotes key={me.id} room={room} onAddPerson={() => setAdding(true)} />
+              <>
+                <CardInbox key={`cards-${me.id}`} boardId={room.id} heading="For you" />
+                <BoardNotes key={me.id} room={room} onAddPerson={() => setAdding(true)} />
+              </>
             )}
           </main>
         </Page>

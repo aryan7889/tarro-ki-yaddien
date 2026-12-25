@@ -40,8 +40,11 @@ export function notesPages(points: BookPoint[], sorted: Sorted | null, wide: boo
   const known = (p: BookPoint) => TITLES.some(([s]) => s === sorted?.[p.ref]?.page);
   const groups: [string, BookPoint[]][] = [...TITLES.map(([section, title]): [string, BookPoint[]] => [title, points.filter((p) => sorted?.[p.ref]?.page === section)]),
     ['My story', points.filter((p) => !known(p))]];
-  return groups.filter(([, mine]) => mine.length).flatMap(([title, mine]) => split(mine, ROOM[wide ? 'wide' : 'narrow']).map((page) => ({ title, ...page })));
+  return titledPages(groups, wide);
 }
+/** Every group starts on a page of its own. Empty ones are left out. */
+export const titledPages = (groups: [string, BookPoint[]][], wide: boolean): NotesPage[] =>
+  groups.filter(([, mine]) => mine.length).flatMap(([title, mine]) => split(mine, ROOM[wide ? 'wide' : 'narrow']).map((page) => ({ title, ...page })));
 
 /** The same story and design always get the same papers and angles. A new design gets new ones. */
 export const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);

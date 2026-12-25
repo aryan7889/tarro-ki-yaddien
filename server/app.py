@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, board, cards, comparison, db, live, photos, shared, sorting, story, translation
+from server import audio, board, cards, comparison, db, live, photos, private, shared, sorting, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -601,22 +601,66 @@ class Receivers(BaseModel):
 
 
 @app.patch("/api/lines/{line_id}")
-def move_line(line_id: str, body: Receivers, device: Device):
-    """The speaker chooses who gets a line: some people, everyone or, with an empty list, nobody."""
+def move_line(line_id: str, body: Receivers, jobs: BackgroundTasks, device: Device):
+    """The speaker chooses who has a line: some people, everyone or, with an empty list, nobody. It reaches them at once, and
+    disappears from the cards of everyone else."""
     with db.connect() as con:
-        _, note = line_for(con, device, line_id)
-        chosen = set(body.people)
-        if not chosen <= set(sorting.receivers(con, note["conversation_id"], note["person_id"])):
+        line, note = line_for(con, device, line_id)
+        everyone = sorting.receivers(con, note["conversation_id"], note["person_id"])
+        if not set(body.people) <= set(everyone):
             raise HTTPException(422, "Choose people who are on this board.")
-        sorting.give(con, line_id, sorted(chosen))
+        private.give(con, line, body.people, everyone)
+    jobs.add_task(private.design, note["id"])
     return {"id": line_id}
+
+
+@app.post("/api/notes/{recording_id}/send")
+def send_note(recording_id: str, jobs: BackgroundTasks, device: Device):
+    """Sends the sorted lines of a note that were not sent by themselves: notes from before there were cards."""
+    with db.connect() as con:
+        note = note_for(con, device, recording_id)
+        private.send(con, recording_id, sorting.receivers(con, note["conversation_id"], note["person_id"]))
+    jobs.add_task(private.design, recording_id)
+    return {"id": recording_id}
 
 
 @app.get("/api/lines/{line_id}/clip")
 def play_line(line_id: str, device: Device):
+    """For the speaker, for whoever has the line, and for the board when its owner shared the card."""
     with db.connect() as con:
-        line, _ = line_for(con, device, line_id)
+        if private.may_hear(con, device, line_id):
+            line = con.execute("SELECT clip_path FROM board_lines WHERE id = ?", (line_id,)).fetchone()
+        else:
+            line, _ = line_for(con, device, line_id)
     return FileResponse(db.DATA / "clips" / line["clip_path"], media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
+
+
+# ---------- private cards ----------
+
+@app.get("/api/me/cards")
+def get_inbox(device: Device):
+    """My private cards, and the cards others shared with a board I am on."""
+    with db.connect() as con:
+        return private.inbox(con, device, person_json)
+
+
+@app.get("/api/cards/{card_id}")
+def get_card(card_id: str, device: Device):
+    with db.connect() as con:
+        found = private.card(con, device, card_id, person_json)
+    if not found:
+        raise not_found()
+    return found
+
+
+@app.post("/api/cards/{card_id}/share")
+@app.delete("/api/cards/{card_id}/share")
+def share_card(card_id: str, request: Request, device: Device):
+    """The receiver lets the whole board open this card, or stops that."""
+    with db.connect() as con:
+        if not private.share(con, device, card_id, request.method == "POST"):
+            raise not_found()
+    return {"id": card_id}
 
 
 # ---------- postcards of a memory conversation ----------
@@ -646,10 +690,13 @@ def get_words(conversation_id: str, language: str, jobs: BackgroundTasks, device
 def remake(design_id: str, jobs: BackgroundTasks, device: Device):
     """A new look for my own card. The points and voices never change."""
     with db.connect() as con:
-        design = con.execute("SELECT * FROM card_designs WHERE id = ? AND card_type = 'personal'", (design_id,)).fetchone()
+        design = con.execute("SELECT * FROM card_designs WHERE id = ? AND card_type IN ('personal', 'private')", (design_id,)).fetchone()
         if not design:
             raise not_found()
-        recording_for(con, device, design["source_id"], own=True)
+        if design["card_type"] == "personal":
+            recording_for(con, device, design["source_id"], own=True)
+        elif not private.owns_design(con, device, design):
+            raise not_found()
         if not con.execute("UPDATE card_designs SET status = 'designing' WHERE id = ? AND status != 'designing' AND remakes_left > 0",
                            (design_id,)).rowcount:
             raise HTTPException(409, "This card cannot get a new design right now.")

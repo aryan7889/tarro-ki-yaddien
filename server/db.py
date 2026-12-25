@@ -96,7 +96,7 @@ CREATE TRIGGER IF NOT EXISTS forget_compared_design AFTER DELETE ON comparisons
   BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
 
 -- Board notes. A note is a recording of a board's member; only its speaker may see these. Words keep their place in the
--- recording. status of a line: held (the speaker must choose), ready, delivered (step 9) or taken_back (nobody gets it).
+-- recording. status of a line: held (the speaker must choose), ready (sorted, not sent), delivered or taken_back (nobody has it).
 -- why a line is held: unclear, not_here, same_name or not_sorted. named is someone it is for who is not on the board.
 CREATE TABLE IF NOT EXISTS words (
   recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE, number INTEGER NOT NULL, text TEXT NOT NULL,
@@ -104,10 +104,16 @@ CREATE TABLE IF NOT EXISTS words (
 CREATE TABLE IF NOT EXISTS board_lines (
   id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE, number INTEGER NOT NULL,
   text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL, clip_path TEXT NOT NULL, status TEXT NOT NULL,
-  why TEXT NOT NULL DEFAULT '', named TEXT NOT NULL DEFAULT '', UNIQUE (recording_id, number));
+  why TEXT NOT NULL DEFAULT '', named TEXT NOT NULL DEFAULT '', to_everyone INTEGER NOT NULL DEFAULT 0,
+  UNIQUE (recording_id, number));
 CREATE TABLE IF NOT EXISTS line_people (
   line_id TEXT NOT NULL REFERENCES board_lines(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id),
   delivered_at REAL, taken_back_at REAL, PRIMARY KEY (line_id, person_id));
+-- One person's card from one note. Its lines are the ones they have in line_people. opened_at is empty while there is something
+-- new. shared_at: everyone on the board may open the lines this person had at that moment.
+CREATE TABLE IF NOT EXISTS private_cards (
+  id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  person_id TEXT NOT NULL REFERENCES people(id), sent_at REAL NOT NULL, opened_at REAL, shared_at REAL, UNIQUE (recording_id, person_id));
 
 -- Memory Scrapbook: {point ref: {page, drawings}} as JSON. It belongs to the points of this recording.
 CREATE TABLE IF NOT EXISTS scrapbooks (
@@ -162,7 +168,8 @@ def prepare():
         if "method" not in {c["name"] for c in con.execute("PRAGMA table_info(comparisons)")}:
             con.execute("ALTER TABLE comparisons ADD COLUMN method INTEGER NOT NULL DEFAULT 1")
         # Before the "What I missed" board. noted: its small details and open ends are found. kind: event, or detail for a small one.
-        for table, column, kind in (("comparisons", "noted", "INTEGER NOT NULL DEFAULT 0"), ("moments", "kind", "TEXT NOT NULL DEFAULT 'event'")):
+        for table, column, kind in (("comparisons", "noted", "INTEGER NOT NULL DEFAULT 0"),
+                                    ("board_lines", "to_everyone", "INTEGER NOT NULL DEFAULT 0"), ("moments", "kind", "TEXT NOT NULL DEFAULT 'event'")):
             if column not in {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}:
                 con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     if _open is None:

@@ -48,7 +48,9 @@ function Words({ text }: { text: string }) {
   return <p ref={ref} dir="auto">{text}</p>;
 }
 
-function Note({ point, n, book, drawing, mini }: { point: BookPoint; n: number; book: Book; drawing?: StickerName; mini: boolean }) {
+/** What a note needs to know about the person who said it. */
+type Said = Pick<Book, 'member'>;
+export function Note({ point, n, book, drawing, mini }: { point: BookPoint; n: number; book: Said; drawing?: StickerName; mini: boolean }) {
   const { name } = book.member.person;
   return (
     <li className="sb-note" data-look={pick(LOOKS, n)} style={tilt(n, 1.8)}>
@@ -125,12 +127,16 @@ function Receipt({ book, title, count }: { book: Book; title: string; count: num
 }
 
 /** The picture of a saved OpenUI design, reused on the cover when there is no photo. */
-export function DesignScene({ text, otherwise }: { text: string | null | undefined; otherwise: ReactNode }) {
+export function readDesign(text: string | null | undefined) {
   let card: PostcardProps | undefined;
   try {
     if (text) card = createParser(postcardLibrary.toJSONSchema() as never, 'Postcard').parse(text).root?.props as unknown as PostcardProps;
-  } catch { /* otherwise is shown instead */ }
-  const scene = (card?.parts as Part[] | undefined)?.find((p) => p?.typeName === 'Scene') as unknown as Part<SceneProps> | undefined;
+  } catch { /* the card is shown without it */ }
+  const part = <P,>(name: string) => (card?.parts as Part[] | undefined)?.find((p) => p?.typeName === name) as unknown as Part<P> | undefined;
+  return { card, scene: part<SceneProps>('Scene'), title: part<{ words: string }>('CardTitle')?.props.words ?? '' };
+}
+export function DesignScene({ text, otherwise }: { text: string | null | undefined; otherwise: ReactNode }) {
+  const { card, scene } = readDesign(text);
   if (!card || !scene) return otherwise;
   return <div className="sb-keep" data-count="1"><Polaroid n={4}><div className="sb-scene" data-colours={card.colours}><SceneView time={scene.props.time} ground={scene.props.ground} stickers={scene.props.stickers.map((s) => s.props)} canvas="normal" /></div></Polaroid></div>;
 }

@@ -12,6 +12,7 @@ import { useConversation } from '../hooks/useConversation';
 import { useRecordingClock } from '../hooks/useRecordingClock';
 import { navigate, setLeaveGuard } from '../router';
 import type { ConversationState } from '../state/types';
+import { CardInbox } from './CardInbox';
 import { asParticipant, NOTICE } from './people';
 
 const BLOCKED = 'The microphone is blocked. Tap the icon next to the page address, allow the microphone, then try again. You can also upload an audio file.';
@@ -135,6 +136,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   );
   const welcome = (
     <div className="welcome">
+          {board && <CardInbox boardId={room.id} onlyNew />}
       <h2>{room.question || room.title}</h2>
       {review || (recording ? (
         <section className="story-card" aria-label="Your saved story">

@@ -258,3 +258,33 @@ fieldset + .form-fields { margin-top: 36px; }
 }
 /* The hint about names needs a little more height than a memory conversation. */
 @media (min-width: 821px) { .room:not([data-type='memory']) .page > main { grid-template-rows: minmax(570px, 1fr) auto; } }
+
+/* ---------- private cards ---------- */
+.inbox { margin-top: 24px; }
+.inbox[data-room='true'] { margin: 0; padding: 36px var(--gutter) 0; background: var(--ground); }
+.room:not([data-type='memory']) .page > main { grid-auto-rows: auto; }
+.inbox ul { display: grid; gap: 10px; max-width: 980px; margin: 0; padding: 0; list-style: none; }
+.inbox h2 + ul { margin-top: 18px; }
+.inbox a { display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 10px 18px 10px 12px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--tint-1); color: var(--ink); text-decoration: none; transition: background var(--quick); }
+.inbox a:hover { background: var(--tint-2); }
+.inbox a[data-new='true'] { border-color: var(--ember); background: var(--ember-wash); }
+.inbox-face { flex: none; width: 52px; height: 52px; border-radius: 50%; overflow: hidden; }
+.inbox-text { flex: 1; display: grid; min-width: 0; overflow-wrap: anywhere; }
+.inbox-text strong { font: var(--w-title) 1.12rem/1.35 var(--display); }
+.inbox-text span { font-size: var(--size-note); color: var(--ink-2); }
+.inbox b { flex: none; padding: 3px 12px; border-radius: var(--r-pill); background: var(--ember); color: var(--on-ember); font-size: var(--size-note); }
+.inbox a > svg { flex: none; color: var(--ink-3); }
+.page > main.card-page { width: 100%; max-width: 1240px; margin-inline: auto; padding-top: 12px; }
+.card-share { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px; margin-top: 22px; }
+.card-share p { display: flex; align-items: center; justify-content: center; gap: 10px; flex-basis: 100%; color: var(--ink-2); text-align: center; }
+.card-share p svg { flex: none; }
+.note-send { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
+.note-send p { flex: 1 1 260px; color: var(--ink-2); }
+.sorted-lost { margin-top: 14px; color: var(--amber); }
+@media (max-width: 640px) { .card-share .btn { flex: 1 1 100%; min-height: 48px; } }
+/* A new card is also announced at the top of its board. */
+.welcome .inbox { margin: 0 0 22px; }
+.welcome .inbox a { min-height: 60px; }
+.welcome .inbox-face { width: 40px; height: 40px; }
+/* On a laptop the notice takes the place of the hint, so the start of the board still fits without scrolling. */
+@media (min-width: 821px) { .welcome:has(.inbox) .story-hint { display: none; } }

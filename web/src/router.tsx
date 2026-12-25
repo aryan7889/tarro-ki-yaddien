@@ -8,6 +8,8 @@ export const BOARDS = '/boards';
 export const NEW = '/new';
 export const NEW_BOARD = '/new/board';
 export const roomPath = (id: string) => `/c/${id}`;
+/** One private card. It opens only for the people the server allows. */
+export const cardPath = (id: string) => `/card/${id}`;
 /** The studio with its demo script. Nothing links to it. */
 export const CONVERSATION = '/conversation';
 

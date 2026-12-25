@@ -77,7 +77,11 @@ The full spec is `docs/spec.pdf`.
   agree, or the line is held; names in the text may only stop a line, never send one. The lines are sentences cut by code, because the
   AI is often one word off. A line lost to "held" is fine, a line sent to the wrong person is not: after changing a prompt or rule run
   `engine/check_sorting.py` (real Sarvam credits). `conversation_json` must never show that someone on a board recorded a note.
-  Nothing is delivered yet: that is step 9.
+- Private cards are `server/private.py`, `web/src/pages/CardInbox.tsx`, `CardPage.tsx` and `web/src/scrapbook/Private.tsx`. Every rule about who may
+  see a line is in `private.py`; `server/test_private.py` is the spec's privacy test and must always pass. Clear lines on family and friends
+  boards are sent at once, held ones when the speaker chooses. A receiver is never told that a line was taken back, who else got one, or that
+  someone else has a card. Sharing covers only the lines the receiver had at that moment. The designer reads only that person's lines, and a
+  picture is thrown away when one of its lines is taken back. Notes sorted before step 9 wait until their speaker taps "Send now".
 - The shared postcard ("Everyone" tab) is `server/shared.py` with `web/src/scrapbook/Shared.tsx`, `SharedPages.tsx` and `moments.ts`. It shows every moment
   once with everyone's own words and a voice button each; plain code orders the moments and plans the pages. The AI only designs the
   cover picture, once per comparison and never from a disputed moment. It is deleted when any story it came from is deleted.
@@ -100,7 +104,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

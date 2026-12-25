@@ -61,7 +61,7 @@ export function LineSorter({ lines, people, onMove, onAddPerson }: Props) {
 
 function Receivers({ held, chosen, all }: { held: boolean; chosen: Person[]; all: boolean }) {
   if (held) return <span className="receiver">Held back</span>;
-  if (!chosen.length) return <span className="receiver">Nobody</span>;
+  if (!chosen.length) return <span className="receiver">Nobody has it</span>;
   if (all) return <span className="receiver"><Users size={20} aria-hidden="true" /> Everyone</span>;
   return <>{chosen.map((p) => <span key={p.id} className="receiver"><i><Portrait person={face(p)} /></i> {p.name}</span>)}</>;
 }
@@ -73,6 +73,8 @@ function Chooser({ line, people, onSave, onClose, onAddPerson }: {
   const [busy, setBusy] = useState(false);
   const save = async (chosen: string[]) => { setBusy(true); await onSave(chosen); setBusy(false); };
   const everyone = ids.length === people.length;
+  const delivered = line.status === 'delivered';
+  const losing = delivered ? people.filter((p) => line.people.includes(p.id) && !ids.includes(p.id)) : [];
   return (
     <Modal label="Who may hear this?" className="narrow" onClose={onClose}>
       <h2>Who may hear this?</h2>
@@ -96,9 +98,12 @@ function Chooser({ line, people, onSave, onClose, onAddPerson }: {
           <button type="button" className="picker-add" onClick={onAddPerson}><UserPlus size={18} aria-hidden="true" /> Add {line.named} to the board</button>
         )}
       </div>
+      {delivered && (losing.length > 0
+        ? <p className="sorted-lost" role="status">This disappears from the card of {losing.map((p) => p.name).join(', ')}. They may already have heard it.</p>
+        : <p className="sorted-lost">It is on their card now. If you take it back it disappears, but they may already have heard it.</p>)}
       <div className="modal-actions">
-        <button type="button" className="btn" disabled={busy} onClick={() => void save([])}>Nobody</button>
-        <button type="button" className="btn primary" disabled={busy || !ids.length} onClick={() => void save(ids)}>Save</button>
+        <button type="button" className="btn" disabled={busy} onClick={() => void save([])}>{delivered ? 'Take back' : 'Nobody'}</button>
+        <button type="button" className="btn primary" disabled={busy || !ids.length} onClick={() => void save(ids)}>{delivered ? 'Save' : 'Send'}</button>
       </div>
     </Modal>
   );

@@ -43,17 +43,22 @@ def _content(con, design):
     if design["card_type"] == "shared":
         from server import shared  # it uses this module too
         row, (title, points) = None, shared.content(con, design)
+    elif design["card_type"] == "private":
+        from server import private  # so does this one
+        row, (title, points) = None, private.content(con, design)
     else:
         row = con.execute("SELECT title, original_path, levels FROM recordings WHERE id = ?", (design["source_id"],)).fetchone()
         title = row["title"]
         points = {f"p{p['position']}": p["text"] for p in con.execute(
             "SELECT position, text FROM points WHERE recording_id = ? ORDER BY position", (design["source_id"],))}
+    message = design["card_type"] == "private"  # its designer reads this person's lines and nothing else
     photos = con.execute("SELECT id, caption FROM photos WHERE conversation_id = ? AND removed_at IS NULL AND caption != '' LIMIT 30",
                          (design["conversation_id"],)).fetchall()
     recent = con.execute("SELECT layout, colours FROM card_designs WHERE conversation_id = ? AND layout IS NOT NULL "
                          "ORDER BY created_at DESC LIMIT ?", (design["conversation_id"], RECENT)).fetchall()
     return row, {"title": title, "points": points,
-                 "photos": {photo_ref(p["id"]): p["caption"] for p in photos}}, [dict(r) for r in recent]
+                 "photos": {} if message else {photo_ref(p["id"]): p["caption"] for p in photos},
+                 "message": message}, [dict(r) for r in recent]
 
 
 def _make(design_id):

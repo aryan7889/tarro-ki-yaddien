@@ -12,6 +12,7 @@ Screens are listed in `src/main.tsx`:
 - `/boards`: the same screen with boards.
 - `/new` and `/new/board`: type, title and people.
 - `/join/<token>`: a private link. It goes straight to the room.
+- `/card/<id>`: one private card (`CardPage.tsx`), drawn by `scrapbook/Private.tsx`. `CardInbox.tsx` lists the cards on the board and the list screen.
 - `/c/<id>`: the conversation room. `src/pages/StoryRoom.tsx` is the screen, `src/engine/storyRecorder.ts` records,
   and `src/engine/liveWords.ts` shows the words while you speak. `src/components/MemoryWall.tsx` shows everyone's photos on a
   turning block on phones and a wide stage on laptops (`PhotoRing.tsx`).

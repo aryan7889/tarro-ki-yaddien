@@ -175,6 +175,16 @@ and the colours from: {colours}
 
 Write the program."""
 
+CARD_PRIVATE = """
+
+This is not a story but a short message that one person spoke to another. Take the title from the message itself, for
+example what is wished, asked or praised. Never turn a request or a wish into a fact: for "Make sure Ravi sleeps early"
+write "Make sure Ravi sleeps", never "Ravi sleeps early"."""
+
+CARD_ONE_POINT = """
+
+There is only one point. Put it in Highlight and leave VoicePoints out."""
+
 CARD_RETRY = """That card cannot be shown:
 {problems}
 Correct these problems, keep what was good and write the whole program again."""

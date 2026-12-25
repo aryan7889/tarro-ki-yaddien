@@ -1,5 +1,5 @@
 """Notes on a board: one person speaks about many. A note becomes lines, and each line gets the people it is for.
-Only its speaker sees the note and its lines here. Nothing is sent to anyone yet."""
+Only its speaker sees the note here. server/private.py gives the lines to their people."""
 import json
 import shutil
 import tempfile
@@ -12,7 +12,7 @@ import points
 import sorter
 import transcribe
 
-from server import audio, db, story
+from server import audio, db, private, story
 
 NOTHING_HEARD = "We could not hear anyone. Check that the microphone is on and close to you, then record again."
 TOO_LONG = "This recording is longer than 2 hours. Record a shorter note."
@@ -101,16 +101,19 @@ def _make(row, length):
         for n, (line, (start, end), name) in enumerate(zip(lines, times, names), 1):
             line_id = uuid.uuid4().hex
             text = " ".join(w["text"] for w in words[line["from"]:line["to"] + 1])
-            con.execute("INSERT INTO board_lines VALUES (?,?,?,?,?,?,?,?,?,?)",
+            con.execute("INSERT INTO board_lines VALUES (?,?,?,?,?,?,?,?,?,?,0)",
                         (line_id, row["id"], n, text, start, end, f"{row['id']}/{name}",
                          "ready" if line["people"] else "held", line["why"], line["named"]))
             con.executemany("INSERT INTO line_people (line_id, person_id) VALUES (?, ?)", [(line_id, p) for p in line["people"]])
+        if row["type"] in ("family", "friends"):  # on a work board nothing leaves before the manager sends it (step 10)
+            private.send(con, row["id"], receivers(con, row["conversation_id"], row["person_id"]))
 
 
 def process(recording_id):
     with db.connect() as con:
-        row = con.execute("""SELECT r.*, p.name, p.id AS person_id, m.conversation_id FROM recordings r
-                             JOIN members m ON m.id = r.member_id JOIN people p ON p.id = m.person_id WHERE r.id = ?""",
+        row = con.execute("""SELECT r.*, p.name, p.id AS person_id, m.conversation_id, c.type FROM recordings r
+                             JOIN members m ON m.id = r.member_id JOIN people p ON p.id = m.person_id
+                             JOIN conversations c ON c.id = m.conversation_id WHERE r.id = ?""",
                           (recording_id,)).fetchone()
     if not row:
         return
@@ -134,6 +137,8 @@ def process(recording_id):
             audio.remove(row)
     except story.Gone:
         audio.remove(row)
+    else:
+        private.design(recording_id)
 
 
 def resume_unfinished():
@@ -143,6 +148,7 @@ def resume_unfinished():
                JOIN conversations c ON c.id = m.conversation_id WHERE r.status = 'processing' AND c.type != 'memory'""")]
     for recording_id in ids:
         process(recording_id)
+    private.design()
 
 
 # ---------- the speaker's side ----------
@@ -165,10 +171,3 @@ def lines(con, recording_id):
              "named": r["named"], "clip_url": f"/api/lines/{r['id']}/clip"}
             for r in con.execute("SELECT * FROM board_lines WHERE recording_id = ? ORDER BY number", (recording_id,))]
 
-
-def give(con, line_id, person_ids):
-    """The speaker's choice. An empty list means nobody: the line stays with its speaker."""
-    con.execute("DELETE FROM line_people WHERE line_id = ?", (line_id,))
-    con.executemany("INSERT INTO line_people (line_id, person_id) VALUES (?, ?)", [(line_id, p) for p in person_ids])
-    con.execute("UPDATE board_lines SET status = ?, why = '', named = '' WHERE id = ?",
-                ("ready" if person_ids else "taken_back", line_id))

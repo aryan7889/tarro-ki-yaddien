@@ -34,7 +34,7 @@ def _only(instructions, start, choices):
 
 
 def compose(client, instructions, content, check):
-    """content: {title, points: {ref: text}, photos: {ref: caption}, layouts, colours, stickers}. check(program, things) returns
+    """content: {title, points: {ref: text}, photos: {ref: caption}, layouts, colours, stickers, message (a private card)}. check(program, things) returns
     {problems, look, version}. Returns (program, checked), or None when two tries gave no card that can be shown."""
     named = things(client, content["points"], content["stickers"])
     # The model tends to take the first choice it sees, so every card sees them in its own order.
@@ -44,12 +44,18 @@ def compose(client, instructions, content, check):
         things=", ".join(f'{sticker} ("{word}")' for sticker, word in named.items()) or "none, so use an empty list of stickers",
         photos="\n".join(f"{ref}: {caption}" for ref, caption in content["photos"].items()) or "none",
         layouts=", ".join(layouts), colours=", ".join(colours))
+    if content.get("message"):
+        user = user.split("\n\n", 1)[1] + prompts.CARD_PRIVATE  # it would only copy the name of the board
+    if len(content["points"]) == 1:
+        user += prompts.CARD_ONE_POINT
     for start, choices in (("Postcard(layout: ", layouts), (" colours: ", colours), ("Sticker(name: ", list(named) or ["none"])):
         instructions = _only(instructions, start, choices)
     messages = [{"role": "system", "content": f"{instructions}\n\n{prompts.CARD_RULES}"}, {"role": "user", "content": user}]
     for _ in range(2):
         program = _program(llm.write(client, messages))
         checked = check(program, list(named))
+        if content.get("message") and f'CardTitle("{content["title"].casefold()}")' in program.casefold().replace("cardtitle", "CardTitle"):
+            checked["problems"].append("the title is the name of the board; take it from the message")
         if not checked["problems"]:
             return program, checked
         print(f"  note: a design was rejected: {len(checked['problems'])} problems")

@@ -5,6 +5,7 @@ import { Portrait } from '../components/Portrait';
 import { StartLink } from '../components/StartLink';
 import { PixelScene } from '../pixel/PixelScene';
 import { BOARDS, CONVERSATIONS, Link, NEW_BOARD, roomPath } from '../router';
+import { CardInbox } from './CardInbox';
 import { Message, Page } from './Page';
 import { asParticipant, conversationStatus, face } from './people';
 
@@ -44,6 +45,7 @@ export function HomePage({ boards }: { boards: boolean }) {
               ? <><Link className="btn primary" href={NEW_BOARD}><Plus size={18} aria-hidden="true" /> New board</Link><Link className="btn" href={CONVERSATIONS}>Conversations</Link></>
               : <><StartLink /><Link className="btn" href={BOARDS}><LayoutGrid size={18} aria-hidden="true" /> Boards</Link></>}
           </div>
+          <CardInbox onlyNew={!boards} />
           {!list.length && (
             <p className="home-empty">{boards ? 'No boards yet. On a board, one person speaks about many people, and each person privately gets only their own part.' : 'No conversations yet. Start one and invite the people who were there.'}</p>
           )}

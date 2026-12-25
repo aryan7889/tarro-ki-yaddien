@@ -152,7 +152,7 @@ class Notes(unittest.TestCase):
         self.assertEqual([(n["id"], n["status"], n["held"], n["playable"]) for n in listed], [(note, "ready", 1, True)])
         lines = self.lines(note)
         self.assertEqual([(x["text"], x["people"], x["status"], x["why"]) for x in lines],
-                         [("Priya, I am proud.", [self.ids["Priya"]], "ready", ""), ("He never listens.", [], "held", "unclear")])
+                         [("Priya, I am proud.", [self.ids["Priya"]], "delivered", ""), ("He never listens.", [], "held", "unclear")])
         for line, length in zip(lines, (0.4, 0.62)):
             clip = self.dadi.get(line["clip_url"])
             self.assertEqual(clip.headers["content-type"], "audio/mpeg")
@@ -163,7 +163,7 @@ class Notes(unittest.TestCase):
     def test_the_speaker_decides(self):
         line = self.lines(self.record())[1]
         everyone = [self.ids[n] for n in ("Aarav", "Priya", "Papa")]
-        for people, status in (([self.ids["Papa"]], "ready"), (everyone, "ready"), ([], "taken_back")):
+        for people, status in (([self.ids["Papa"]], "delivered"), (everyone, "delivered"), ([], "taken_back")):
             self.dadi.patch(f"/api/lines/{line['id']}", json={"people": people}).raise_for_status()
             now = self.lines_by_id(line["id"])
             self.assertEqual((sorted(now["people"]), now["status"], now["why"]), (sorted(people), status, ""))
@@ -183,13 +183,13 @@ class Notes(unittest.TestCase):
         self.dadi.post(f"/api/boards/{self.cid}/live?language=hi-IN&state=on", content=b"").raise_for_status()
         during = [(c.get(f"/api/conversations/{self.cid}").json(), c.get("/api/conversations").json()) for c in others]
         note = self.record()
-        line = self.lines(note)[0]  # it is for Priya, but cards are sent in step 9
+        line = self.lines(note)[1]  # held, so nobody has it. What a receiver may see is tested in test_private.py
         after = [(c.get(f"/api/conversations/{self.cid}").json(), c.get("/api/conversations").json()) for c in others]
         self.assertEqual(before, during)
         self.assertEqual(before, after)
         for client in (*others, join(host_with("Stranger")[2]["Stranger"])):
             for method, path in (("GET", f"/api/notes/{note}/lines"), ("GET", f"/api/notes/{note}/audio"), ("POST", f"/api/notes/{note}/retry"),
-                                 ("DELETE", f"/api/notes/{note}"), ("GET", f"/api/lines/{line['id']}/clip"),
+                                 ("DELETE", f"/api/notes/{note}"), ("POST", f"/api/notes/{note}/send"), ("GET", f"/api/lines/{line['id']}/clip"),
                                  ("GET", f"/api/recordings/{note}/audio"), ("GET", f"/api/recordings/{note}/points"), ("DELETE", f"/api/recordings/{note}")):
                 answer = client.request(method, path)
                 self.assertEqual((answer.status_code, answer.json()), (404, {"detail": "Not found"}), path)
@@ -263,8 +263,8 @@ class Notes(unittest.TestCase):
         story.resume_unfinished()
         with db.connect() as con:
             self.assertEqual(con.execute("SELECT status FROM recordings WHERE id = ?", (note,)).fetchone()["status"], "ready")
-            for table, column in (("card_designs", "source_id"), ("scrapbooks", "recording_id"), ("points", "recording_id")):
-                self.assertEqual(con.execute(f"SELECT count(*) FROM {table} WHERE {column} = ?", (note,)).fetchone()[0], 0)
+            for table, column in (("card_designs WHERE card_type = 'personal' AND", "source_id"), ("scrapbooks WHERE", "recording_id"), ("points WHERE", "recording_id")):
+                self.assertEqual(con.execute(f"SELECT count(*) FROM {table} {column} = ?", (note,)).fetchone()[0], 0)
 
 
 if __name__ == "__main__":

@@ -56,6 +56,14 @@ export interface Translation { state: 'working' | 'ready' | 'failed'; words: Rec
 export interface BoardMessage {
   id: string; created_at: number; status: 'processing' | 'ready' | 'failed'; error: string | null; held: number; playable: boolean; can_retry: boolean;
 }
+/** A card that one person got from one note. mine is false when its owner shared it with the board. */
+export interface CardSummary {
+  id: string; conversation_id: string; title: string; type: ConversationType; mine: boolean; sender: Person; receiver: Person; new: boolean; at: number;
+}
+/** to_everyone lines were said to the others too. not_shared: my lines that came after I shared the card. */
+export interface PrivateCard extends CardSummary {
+  lines: { id: string; text: string; to_everyone: boolean; clip_url: string }[]; design: Postcard['design']; shared: boolean; not_shared: number;
+}
 /** people are person ids. held waits for the speaker, taken_back goes to nobody. named: who it is for, when they are not on the board. */
 export interface BoardLine {
   id: string; text: string; people: string[]; status: 'held' | 'ready' | 'delivered' | 'taken_back';
@@ -181,6 +189,10 @@ export const api = {
   lines: (noteId: string) => call<BoardLine[]>(`/notes/${noteId}/lines`),
   moveLine: (lineId: string, people: string[]) =>
     call<{ id: string }>(`/lines/${lineId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ people }) }),
+  sendNote: (id: string) => post<{ id: string }>(`/notes/${id}/send`),
+  inbox: () => call<CardSummary[]>('/me/cards'),
+  card: (id: string) => call<PrivateCard>(`/cards/${encodeURIComponent(id)}`),
+  shareCard: (id: string, on: boolean) => call<{ id: string }>(`/cards/${id}/share`, { method: on ? 'POST' : 'DELETE' }),
   retryNote: (id: string) => post<{ id: string }>(`/notes/${id}/retry`),
   deleteNote: (id: string) => call<{ deleted: boolean }>(`/notes/${id}`, { method: 'DELETE' }),
   noteUrl: (id: string) => `/api/notes/${id}/audio`,

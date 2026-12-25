@@ -28,7 +28,7 @@ export function BoardNotes({ room, onAddPerson }: { room: Conversation; onAddPer
   return (
     <section className="cards notes" aria-labelledby="notes-title">
       <h2 id="notes-title" ref={heading}>Your notes</h2>
-      <p>Only you can see this. Nothing has been sent yet: private cards for each person are not ready in the app.</p>
+      <p>Only you can see this. Each person gets a private card with only their own lines. Highlighted lines reach nobody until you choose.</p>
       {problem && <p className="form-problem" role="alert">{problem}</p>}
       {notes.map((n, i) => <Note key={n.id} note={n} room={room} open={i === 0} onChanged={load} onAddPerson={onAddPerson} />)}
     </section>
@@ -51,6 +51,7 @@ function Note({ note, room, open, onChanged, onAddPerson }: {
   useEffect(() => { if (shown && status === 'ready') void run(load); }, [shown, status]);
 
   const people = room.members.filter((m) => m.id !== room.me).map((m) => m.person);
+  const waiting = lines?.filter((l) => l.status === 'ready').length ?? 0;
   const state = status === 'processing' ? 'Sorting your lines' : status === 'failed' ? 'Not sorted'
     : note.held ? `${lineCount(note.held)} waiting for you` : 'Every line is sorted';
   return (
@@ -62,6 +63,12 @@ function Note({ note, room, open, onChanged, onAddPerson }: {
         <LineSorter lines={lines} people={people} onAddPerson={room.is_host ? onAddPerson : undefined}
           onMove={(id, ids) => run(async () => { await api.moveLine(id, ids); await load(); await onChanged(); })} />
       )}
+      {waiting > 0 && (
+        <div className="note-send">
+          <p>{lineCount(waiting)} of this note {waiting === 1 ? 'was' : 'were'} sorted before the app had private cards, so nobody has {waiting === 1 ? 'it' : 'them'} yet.</p>
+          <button type="button" className="btn small primary" onClick={() => void run(async () => { await api.sendNote(note.id); await load(); })}>Send now</button>
+        </div>
+      )}
       {problem && <p className="form-problem" role="alert">{problem}</p>}
       <div className="note-end">
         {note.playable && <div><p>The whole recording. Only you can play it.</p><AudioPlayer src={api.noteUrl(note.id)} label="Your whole note" /></div>}
@@ -71,7 +78,7 @@ function Note({ note, room, open, onChanged, onAddPerson }: {
       {deleting && (
         <Modal label="Delete this note?" className="narrow" onClose={() => setDeleting(false)}>
           <h2>Delete this note?</h2>
-          <p>The recording and all its lines are deleted. This cannot be undone.</p>
+          <p>The recording and all its lines are deleted, and the cards made from it disappear for everyone. This cannot be undone.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setDeleting(false)}>Keep it</button>
             <button type="button" className="btn danger" onClick={() => { setDeleting(false); void run(async () => { await api.deleteNote(note.id); await onChanged(); }); }}>Delete</button>

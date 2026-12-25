@@ -214,3 +214,18 @@
 .sb-all button:hover .sb-mini, .sb-all button[aria-current] .sb-mini { opacity: 1; }
 .sb-all button[aria-current] .sb-mini { outline: 3px solid var(--sb-tape-0); outline-offset: -1px; }
 @media (prefers-reduced-motion: reduce) { .sb-sheet-place, .sb-photo, .sb-cut, .sb-corner { transition: none; } }
+
+/* ---------- a private card ---------- */
+[data-wide='true'] .sb-spread[data-kind='letter'] .sb-board { margin-left: 0; }
+[data-wide='false'] .sb-spread[data-kind='letter'] { grid-template-rows: minmax(0, 1.1fr) minmax(0, 1fr); }
+/* The edge is cut like a real stamp: small round bites on every side. */
+.sb-stamp { display: inline-flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 9px 7px; rotate: 3deg; color: var(--sb-ink); background: radial-gradient(circle at 5px 5px, transparent 3px, var(--sb-white) 3.4px) -5px -5px / 10px 10px, linear-gradient(var(--sb-white), var(--sb-white)) center / calc(100% - 10px) calc(100% - 10px) no-repeat; filter: drop-shadow(0 3px 5px color-mix(in srgb, var(--sb-shade) 40%, transparent)); }
+.sb-stamp > span { width: 62px; height: 70px; overflow: hidden; background: var(--sb-butter); }
+.sb-stamp .portrait { display: block; width: 100%; height: 100%; object-fit: cover; }
+.sb-stamp b { max-width: 100px; overflow: hidden; font: 700 0.8rem / 1.2 var(--hand); text-overflow: ellipsis; white-space: nowrap; }
+.sb-stamp[data-large='true'] > span { width: 116px; height: 132px; }
+.sb-stamp[data-large='true'] b { max-width: 130px; font-size: 1rem; }
+.sb-stamp-place { display: flex; flex: none; justify-content: flex-end; }
+.sb-cover-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+[data-wide='false'] .sb-cover-top { align-items: center; padding-right: 4px; }
+[data-wide='false'] .sb-cover-top .sb-stamp > span { width: 48px; height: 54px; }
