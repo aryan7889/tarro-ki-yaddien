@@ -23,23 +23,28 @@ const tilt = (n: number, most: number): CSSProperties => ({ '--tilt': `${((((n *
 
 /** The words shrink a little before they would ever be cut off. */
 function Words({ text }: { text: string }) {
-  const ref = useRef<HTMLParagraphElement>(null);
+  const ref = useRef<HTMLParagraphElement>(null), last = useRef('');
+  const fit = () => {
+    const p = ref.current;
+    if (!p) return;
+    last.current = `${p.clientWidth} ${p.clientHeight}`;
+    delete p.dataset.long; // smaller words are better than broken ones or a scroll bar
+    for (const size of [1.6, 1.4, 1.25, 1.12, 1, 0.93, 0.86, 0.8]) {
+      p.style.setProperty('--fit', String(size));
+      if (p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1) return;
+    }
+    p.dataset.long = 'true';
+  };
   useLayoutEffect(() => {
     const p = ref.current!;
-    const fit = () => {
-      delete p.dataset.long; // smaller words are better than broken ones or a scroll bar
-      for (const size of [1.6, 1.4, 1.25, 1.12, 1, 0.93, 0.86, 0.8]) {
-        p.style.setProperty('--fit', String(size));
-        if (p.scrollHeight <= p.clientHeight + 1 && p.scrollWidth <= p.clientWidth + 1) return;
-      }
-      p.dataset.long = 'true';
-    };
     const watch = new ResizeObserver(fit);
     watch.observe(p);
     fit();
     void document.fonts.ready.then(fit);
     return () => watch.disconnect();
   }, [text]);
+  // A new photo can move this note to a smaller place, and the watcher above may hear of it late.
+  useLayoutEffect(() => { if (last.current !== `${ref.current!.clientWidth} ${ref.current!.clientHeight}`) fit(); });
   return <p ref={ref} dir="auto">{text}</p>;
 }
 
@@ -140,7 +145,7 @@ function Cover({ book, photo }: { book: Book; photo: Photo | null }) {
     <>
       <div className="sb-half" data-side="left">
         <div className="sb-cover">
-          <span className="sb-label">Memory scrapbook</span>
+          <span className="sb-label">Memory postcard</span>
           <h3 dir="auto">{card.title || `${name}’s story`}</h3>
           <p className="sb-by"><span className="sb-face"><Portrait person={asParticipant(member)} /></span><span>Told by <b>{name}</b></span></p>
           {room.question && <p className="sb-question" dir="auto">{room.question}</p>}

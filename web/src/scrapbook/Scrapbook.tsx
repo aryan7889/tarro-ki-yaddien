@@ -40,7 +40,7 @@ function plan({ room, member, card }: Omit<Book, 'seed'>, wide: boolean): Page[]
  *  left edge: away when going on, and back again when going back. */
 interface Turn { from: number; to: number; landing: boolean }
 
-/** One person's memory book. Neighbouring pages show at the edges, and turning folds the page over the middle. */
+/** One person's postcard, with pages. Neighbouring pages show at the edges, and turning folds the page over the middle. */
 export function Scrapbook({ room, member, card }: { room: Conversation; member: Member; card: Postcard }) {
   const stage = useRef<HTMLDivElement>(null), sheets = useRef<(HTMLDivElement | null)[]>([]), finger = useRef<[number, number] | null>(null);
   const [width, setWidth] = useState(0);
@@ -55,7 +55,7 @@ export function Scrapbook({ room, member, card }: { room: Conversation; member: 
   const wide = width >= 760;
   const { book, pages } = useMemo(() => {
     const story = { room, member, card };
-    return { book: { ...story, seed: seedOf(card.recording_id) }, pages: plan(story, wide) };
+    return { book: { ...story, seed: seedOf(card.recording_id + (card.design?.openui ?? '')) }, pages: plan(story, wide) };
   }, [room, member, card, wide]);
   const current = Math.min(at, pages.length - 1); // another width can need fewer pages
 
@@ -104,11 +104,11 @@ export function Scrapbook({ room, member, card }: { room: Conversation; member: 
     <div ref={stage} className="sb" data-wide={wide} style={{ '--stage': `${width}px`, '--mini': wide ? 132 / Math.min(1040, width - 230) : 84 / Math.min(460, width - 52) } as CSSProperties}>
       <div className="sb-top">
         <h3 dir="auto">{room.title}</h3>
-        <p><span className="sb-face"><Portrait person={asParticipant(member)} /></span>{name}’s scrapbook · {pages.length} pages</p>
+        <p><span className="sb-face"><Portrait person={asParticipant(member)} /></span>{name}’s postcard · {pages.length} pages</p>
       </div>
       {width > 0 && (
         <>
-          <section className="sb-book" data-turning={!!turn} aria-label={`${name}’s scrapbook`} onKeyDown={keys} onTouchStart={(e) => { finger.current = e.touches.length === 1 ? [e.touches[0]!.clientX, e.touches[0]!.clientY] : null; }} onTouchEnd={lift}>
+          <section className="sb-book" data-turning={!!turn} aria-label={`${name}’s postcard`} onKeyDown={keys} onTouchStart={(e) => { finger.current = e.touches.length === 1 ? [e.touches[0]!.clientX, e.touches[0]!.clientY] : null; }} onTouchEnd={lift}>
             {pages.map((page, i) => {
               const off = i - current, far = Math.abs(off);
               return (

@@ -200,13 +200,6 @@ fieldset + .form-fields { margin-top: 36px; }
 /* ---------- postcards ---------- */
 .cards { padding: 40px var(--gutter) 48px; background: var(--ground); }
 .cards > p { margin: 12px 0 16px; max-width: 60ch; color: var(--ink-2); }
-.cards-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 24px; }
-.card-looks { display: flex; gap: 4px; padding: 4px; border-radius: var(--r-pill); background: var(--tint-1); }
-.card-looks button { min-height: 44px; padding: 0 18px; border-radius: var(--r-pill); color: var(--ink-2); white-space: nowrap; transition: background var(--quick), color var(--quick); }
-.card-looks button:hover { background: var(--tint-2); }
-.card-looks button[aria-pressed='true'] { background: var(--ink); color: var(--on-light); font-weight: var(--w-strong); }
-.card-looks em { margin-left: 6px; padding: 2px 8px; border-radius: var(--r-pill); background: var(--amber); color: var(--on-light); font: 700 0.75rem / 1.4 var(--text); }
-@media (max-width: 480px) { .card-looks { width: 100%; } .card-looks button { flex: 1 1 auto; padding: 0 10px; } }
 .card-tabs { display: flex; gap: 8px; margin: 22px 0; padding: 4px; overflow-x: auto; }
 .card-tabs button { display: inline-flex; flex: none; align-items: center; gap: 10px; min-height: 52px; padding: 4px 18px 4px 6px; border-radius: var(--r-pill); background: var(--tint-2); transition: background var(--quick), color var(--quick); }
 .card-tabs button:hover { background: var(--tint-3); }

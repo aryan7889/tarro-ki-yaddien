@@ -1,4 +1,4 @@
-/** Which points go on which page of a Memory Scrapbook. Plain code: no point is lost, shortened or repeated. */
+/** Which points go on which page of a postcard. Plain code: no point is lost, shortened or repeated. */
 import type { StickerName } from '../postcard-library/stickers.ts';
 
 export type Section = 'shared' | 'memories' | 'thoughts' | 'remember';
@@ -37,5 +37,5 @@ export function notesPages(points: BookPoint[], sorted: Sorted | null, wide: boo
   return groups.filter(([, mine]) => mine.length).flatMap(([title, mine]) => split(mine, ROOM[wide ? 'wide' : 'narrow']).map((page) => ({ title, ...page })));
 }
 
-/** The same story always gets the same papers and angles. */
+/** The same story and design always get the same papers and angles. A new design gets new ones. */
 export const seedOf = (id: string) => [...id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) >>> 0, 7);

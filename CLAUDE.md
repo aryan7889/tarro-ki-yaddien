@@ -57,7 +57,8 @@ The full spec is `docs/spec.pdf`.
   place points by ID, `web/scripts/postcard.ts` checks the answer in Node, and the text is saved with the card. The AI may
   only draw things the person named. After changing a part run `node scripts/postcard.ts prompt` in `web/`. Saved cards
   depend on the names of parts, stickers, layouts and colour sets: add new ones, never remove old ones.
-- Memory Scrapbook (`web/src/scrapbook/`) is a second design for the same personal card, chosen with the switch above the cards.
+- The personal postcard is drawn by `web/src/scrapbook/`: the look of a scrapbook, with pages to turn. It is the only postcard
+  design. Of the saved OpenUI card it uses the picture (on the cover when there are no photos); a new design also changes the papers.
   `engine/scrapbook.py` only sorts points into pages by ID, once per story (`server/scrapbook.py`, table `scrapbooks`); `pages.ts`
   decides in plain code what fits on a page, so nothing scrolls or is cut off. A wide screen shows an open book with a fold, a
   phone one tall sheet. Doodles, scraps and tape are only decoration; stickers show only things the point names.
