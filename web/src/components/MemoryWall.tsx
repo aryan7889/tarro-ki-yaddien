@@ -1,17 +1,22 @@
-import { ChevronLeft, ChevronRight, ImagePlus, LayoutGrid, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
+import { ChevronLeft, ChevronRight, ImagePlus, LayoutGrid, Pause, Play, Trash2, X } from 'lucide-react';
+import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { api, ApiError, messageOf, type Conversation, type Photo } from '../api';
 import { chosenAfter } from '../state/wall';
+import { photoAt } from '../state/ring';
 import { Modal } from './Modal';
+import { PhotoRing } from './PhotoRing';
 
-/** Cards further away than this are off the screen, so their pictures are not loaded. */
-const REACH = 7;
+/** It turns by itself this often, and waits longer after someone chose a photo. */
+const TURN_MS = 5000;
+const REST_MS = 15_000;
+/** Up to this many photos get a dot each. */
+const DOTS = 7;
 const UNDO_MS = 8000;
 
 interface Upload { key: number; file: File; progress: number; problem?: string; again?: boolean }
 interface Props { room: Conversation; onChanged(): Promise<unknown> }
 
-/** Everyone's photos as a slanted deck. The chosen one rises; choosing it again opens it whole. */
+/** Everyone's photos on a turning block. Choosing the one in front opens it whole. */
 export function MemoryWall({ room, onChanged }: Props) {
   const { photos } = room;
   const [chosen, setChosen] = useState<{ id: string | null; ids: string[] }>({ id: null, ids: [] });
@@ -20,9 +25,10 @@ export function MemoryWall({ room, onChanged }: Props) {
   const [note, setNote] = useState<{ text: string; undo?: string } | null>(null);
   const [dropping, setDropping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
-  const deck = useRef<HTMLUListElement>(null);
-  const drag = useRef<{ x: number; id: number; moved: boolean } | null>(null);
-  const swiped = useRef(false);
+  const wall = useRef<HTMLElement>(null);
+  const touched = useRef(false);
+  const [turning, setTurning] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const [busy, setBusy] = useState({ pointer: false, focus: false, away: true });
   const nextKey = useRef(0);
   const line = useRef<Promise<void>>(Promise.resolve());
 
@@ -39,12 +45,24 @@ export function MemoryWall({ room, onChanged }: Props) {
   const by = (p: Photo) => (p.added_by === room.me ? 'Added by you' : `Added by ${names.get(p.added_by)}`);
   const label = (p: Photo) => p.caption || `photo a${by(p).slice(1)}`;
   const choose = (next: string) => setChosen((c) => ({ ...c, id: next }));
-  const go = (to: number) => { const p = photos[Math.max(0, Math.min(photos.length - 1, to))]; if (p) choose(p.id); };
+  const go = (to: number) => choose(photos[photoAt(to, photos.length)]!.id);
+  /** Someone chose for themselves, so the block rests a little longer. */
+  const pick = (next: string) => { touched.current = true; choose(next); };
+  const step = (by: number) => { touched.current = true; go(index + by); };
+  const recording = room.members.find((m) => m.id === room.me)?.status === 'recording';
+  const mayTurn = turning && photos.length > 1 && view === 'wall' && !recording && !busy.pointer && !busy.focus && !busy.away;
 
   useEffect(() => {
-    // The arrow keys move the choice, and the keyboard follows it.
-    if (deck.current?.contains(document.activeElement)) deck.current.querySelector<HTMLElement>('[aria-current]')?.focus({ preventScroll: true });
-  }, [id]);
+    if (!mayTurn) return;
+    const timer = setTimeout(() => { touched.current = false; if (!document.hidden) go(index + 1); }, touched.current ? REST_MS : TURN_MS);
+    return () => clearTimeout(timer);
+    // Not on every drawing: the room refreshes every few seconds, which would restart the wait each time.
+  }, [mayTurn, id, photos.length]);
+  useEffect(() => {
+    const seen = new IntersectionObserver(([e]) => setBusy((b) => ({ ...b, away: !e!.isIntersecting })), { threshold: 0.3 });
+    seen.observe(wall.current!);
+    return () => seen.disconnect();
+  }, []);
   useEffect(() => {
     if (!note) return;
     const timer = setTimeout(() => setNote(null), UNDO_MS);
@@ -86,38 +104,15 @@ export function MemoryWall({ room, onChanged }: Props) {
   };
   const undo = async (removed: string) => { await change(api.restorePhoto(removed)); choose(removed); };
 
-  /* ---------- swiping ---------- */
-  const step = () => deck.current!.querySelector('li')!.offsetWidth * 0.42;
-  const down = (e: PointerEvent) => { swiped.current = false; if (e.button === 0) drag.current = { x: e.clientX, id: e.pointerId, moved: false }; };
-  const move = (e: PointerEvent) => {
-    const d = drag.current;
-    if (!d || d.id !== e.pointerId) return;
-    const dx = e.clientX - d.x;
-    if (!d.moved && Math.abs(dx) < 8) return;
-    if (!d.moved) { d.moved = true; deck.current!.setPointerCapture(e.pointerId); deck.current!.dataset.dragging = 'true'; }
-    deck.current!.style.setProperty('--drag', `${dx}px`);
-  };
-  const up = (e: PointerEvent) => {
-    const d = drag.current;
-    drag.current = null;
-    if (!d?.moved) return;
-    swiped.current = true;
-    delete deck.current!.dataset.dragging;
-    deck.current!.style.removeProperty('--drag');
-    if (e.type === 'pointercancel') return;
-    const dx = e.clientX - d.x;
-    go(index - (Math.round(dx / step()) || (Math.abs(dx) > 30 ? Math.sign(dx) : 0)));
-  };
-  const onKey = (e: KeyboardEvent) => {
-    const to = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: photos.length - 1 }[e.key];
-    if (to !== undefined) { e.preventDefault(); go(to); }
-  };
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDropping(false); take(e.dataTransfer.files); };
 
   return (
-    <section className="wall" aria-labelledby="wall-title" data-dropping={dropping}
+    <section ref={wall} className="wall" aria-labelledby="wall-title" data-dropping={dropping}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }} onDrop={onDrop}
+      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setBusy((b) => ({ ...b, pointer: true })); }} onPointerLeave={() => setBusy((b) => ({ ...b, pointer: false }))}
+      onFocus={(e) => { if (e.target.matches(':focus-visible')) setBusy((b) => ({ ...b, focus: true })); }}
+      onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setBusy((b) => ({ ...b, focus: false })); }}
     >
       <div className="wall-head">
         <h2 id="wall-title">Memory wall <span className="count">{photos.length}</span></h2>
@@ -146,26 +141,20 @@ export function MemoryWall({ room, onChanged }: Props) {
       </div>
       {photo ? (
         <>
+          <PhotoRing photos={photos} index={index} label={label} onChoose={pick} onOpen={() => setView('photo')} />
           <div className="wall-now">
-            <p aria-live="polite"><strong>{photo.caption || by(photo)}</strong><span>{photo.caption && `${by(photo)}, `}{index + 1} of {photos.length}</span></p>
-            {photos.length > 1 && (
-              <div>
-                <button type="button" className="btn icon" disabled={index === 0} onClick={() => go(index - 1)} aria-label="Previous photo"><ChevronLeft size={20} aria-hidden="true" /></button>
-                <button type="button" className="btn icon" disabled={index === photos.length - 1} onClick={() => go(index + 1)} aria-label="Next photo"><ChevronRight size={20} aria-hidden="true" /></button>
-              </div>
-            )}
+            {photos.length > 1 && <button type="button" className="btn icon" onClick={() => step(-1)} aria-label="Previous photo"><ChevronLeft size={20} aria-hidden="true" /></button>}
+            <p aria-live={mayTurn ? 'off' : 'polite'}><strong>{photo.caption || by(photo)}</strong><span>{photo.caption && `${by(photo)}, `}{index + 1} of {photos.length}</span></p>
+            {photos.length > 1 && <button type="button" className="btn icon" onClick={() => step(1)} aria-label="Next photo"><ChevronRight size={20} aria-hidden="true" /></button>}
           </div>
-          <ul ref={deck} className="wall-deck" onKeyDown={onKey} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-            {photos.map((p, i) => Math.abs(i - index) <= REACH && (
-              <li key={p.id} style={{ '--o': i - index, zIndex: photos.length - i } as CSSProperties} data-chosen={i === index}>
-                <button type="button" tabIndex={i === index ? 0 : -1} aria-current={i === index || undefined}
-                  aria-label={i === index ? `Open ${label(p)}` : label(p)}
-                  onClick={() => { if (swiped.current) return; if (i === index) setView('photo'); else choose(p.id); }}>
-                  <img src={p.small_url} alt="" draggable={false} />
-                </button>
-              </li>
-            ))}
-          </ul>
+          {photos.length > 1 && (
+            <div className="wall-turn">
+              {photos.length <= DOTS && <span className="wall-dots" aria-hidden="true">{photos.map((p) => <i key={p.id} data-on={p.id === id} />)}</span>}
+              <button type="button" className="btn icon small" onClick={() => setTurning(!turning)} aria-label={turning ? 'Stop turning' : 'Turn by itself'}>
+                {turning ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+              </button>
+            </div>
+          )}
         </>
       ) : (
         <button type="button" className="media-empty" onClick={() => input.current!.click()}>
@@ -177,14 +166,14 @@ export function MemoryWall({ room, onChanged }: Props) {
           <div className="wall-head"><h2>All photos</h2><button type="button" className="btn small icon" aria-label="Close" onClick={() => setView('wall')}><X size={18} aria-hidden="true" /></button></div>
           <ul>
             {photos.map((p) => (
-              <li key={p.id}><button type="button" className="thumb-open" aria-label={`Open ${label(p)}`} onClick={() => { choose(p.id); setView('photo'); }}><img src={p.small_url} alt="" loading="lazy" /></button></li>
+              <li key={p.id}><button type="button" className="thumb-open" aria-label={`Open ${label(p)}`} onClick={() => { pick(p.id); setView('photo'); }}><img src={p.small_url} alt="" loading="lazy" /></button></li>
             ))}
           </ul>
         </Modal>
       )}
       {view === 'photo' && photo && (
         <PhotoView photo={photo} label={label(photo)} by={by(photo)} mine={photo.added_by === room.me} place={`${index + 1} of ${photos.length}`}
-          onPrevious={index > 0 ? () => go(index - 1) : undefined} onNext={index < photos.length - 1 ? () => go(index + 1) : undefined}
+          onPrevious={photos.length > 1 ? () => step(-1) : undefined} onNext={photos.length > 1 ? () => step(1) : undefined}
           onCaption={async (caption) => { await api.captionPhoto(photo.id, caption); await onChanged(); }}
           onRemove={() => remove(photo)} onClose={() => setView('wall')} />
       )}
