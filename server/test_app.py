@@ -14,6 +14,7 @@ from server.app import app  # noqa: E402
 
 cards.compose = lambda *_: None  # no test may ask the real Sarvam for a design; test_cards has its own stand-in
 comparison.compare = lambda points: []  # nor for a comparison
+comparison.study = lambda *_: (set(), [])
 scrapbook.sort = lambda points: {ref: {"page": "memories", "drawings": []} for ref in points}  # nor for the pages of a scrapbook
 translation.translate = lambda text, source, target: f"{target}: {text}"  # nor for a translation
 

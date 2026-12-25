@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, cards, comparison, db, live, photos, story, translation
+from server import audio, board, cards, comparison, db, live, photos, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -555,6 +555,31 @@ def get_missed(conversation_id: str, member_id: str, device: Device):
         if not con.execute("SELECT 1 FROM members WHERE id = ? AND conversation_id = ?", (member_id, conversation_id)).fetchone():
             raise not_found()
         return comparison.missed(con, conversation_id, member_id)
+
+
+@app.get("/api/conversations/{conversation_id}/board/{member_id}")
+def get_board(conversation_id: str, member_id: str, device: Device):
+    """The same as notes, with the proof of each one. Every member can see everyone's, without the marks its owner made."""
+    with db.connect() as con:
+        me = as_storyteller(con, device, conversation_id)["me"]
+        if not con.execute("SELECT 1 FROM members WHERE id = ? AND conversation_id = ?", (member_id, conversation_id)).fetchone():
+            raise not_found()
+        return board.notes(con, conversation_id, member_id, me)
+
+
+class NoteMark(BaseModel):
+    key: Annotated[str, StringConstraints(max_length=40)]
+    mark: Literal[board.MARKS] | None
+
+
+@app.put("/api/conversations/{conversation_id}/board/marks")
+def mark_note(conversation_id: str, body: NoteMark, device: Device):
+    """Only on my own board."""
+    with db.connect() as con:
+        me = as_storyteller(con, device, conversation_id)["me"]
+        if not board.mark(con, conversation_id, me, body.key, body.mark):
+            raise not_found()
+    return {"key": body.key, "mark": body.mark}
 
 
 # ---------- photos of a memory conversation ----------

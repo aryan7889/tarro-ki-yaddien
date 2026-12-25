@@ -32,13 +32,19 @@ export interface Conversation {
   /** The member this phone or browser is. */
   me: string; is_host: boolean; members: Member[]; photos: Photo[];
 }
-/** included is false until this person's story is part of a comparison. */
+/** excerpt: the sentences around it, as they were heard. said marks the ones this point comes from. */
 export interface SaidPoint { id: string; member_id: string; text: string; clip_url: string }
-export interface MissedStory {
-  included: boolean;
-  missed: { id: string; summary: string; points: SaidPoint[] }[];
-  different: { id: string; note: string; points: SaidPoint[] }[];
+export interface ProvedPoint extends SaidPoint { start_sec: number; excerpt: { text: string; said: boolean }[] }
+/** missed: others told it. detail: a small one. gap: told between two things this person told. different: told in two ways.
+ * open: nobody told the rest, and ask is the question. text: the words of the first point.
+ * important: more than one person told it. mark: only on my own board. */
+export interface BoardNote {
+  key: string; kind: 'missed' | 'detail' | 'gap' | 'different' | 'open'; text: string; important: boolean; points: ProvedPoint[];
+  between: { member_id: string; before: SaidPoint; after: SaidPoint } | null;
+  ask: 'next' | 'why' | 'who' | null; mark: 'remembered' | 'unclear' | 'dismissed' | null;
 }
+/** included is false until this person's story is part of a comparison. */
+export interface Board { included: boolean; notes: BoardNote[] }
 /** words: {original: translation}. Lines that need no translation, or have none yet, are not in it.
  * held: how many stay as they were said, because no translation of them could be trusted. */
 export interface Translation { state: 'working' | 'ready' | 'failed'; words: Record<string, string>; held: number }
@@ -149,7 +155,9 @@ export const api = {
   postcards: (conversationId: string) => call<Postcard[]>(`/conversations/${conversationId}/postcards`),
   words: (conversationId: string, language: string) => call<Translation>(`/conversations/${conversationId}/words?language=${language}`),
   compare: (conversationId: string) => post<{ id: string }>(`/conversations/${conversationId}/compare`),
-  missed: (conversationId: string, memberId: string) => call<MissedStory>(`/conversations/${conversationId}/missed/${memberId}`),
+  board: (conversationId: string, memberId: string) => call<Board>(`/conversations/${conversationId}/board/${memberId}`),
+  markNote: (conversationId: string, key: string, mark: BoardNote['mark']) =>
+    call<{ key: string }>(`/conversations/${conversationId}/board/marks`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, mark }) }),
   remakeCard: (designId: string) => post<{ id: string }>(`/designs/${designId}/remake`),
   correctSentence: (id: string, text: string) =>
     call<{ id: string }>(`/sentences/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),

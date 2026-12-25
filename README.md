@@ -27,6 +27,8 @@ the three stories side by side, and every line plays the voice of the person who
    plays that exact moment of the recording.
 5. **See what you missed.** The app compares all the stories and shows what others told and you did not, and where two people
    remember the same thing differently. It never says who is right.
+   It hangs on a corkboard, "What I Missed": open a note to hear the voice and read the words around it, then mark it as
+   remembered, unclear or not useful.
 
 It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
 
@@ -74,7 +76,8 @@ flowchart TD
 
 - **Every point has proof.** A point links to the exact seconds where it was said. A point without proof is dropped.
 - **The AI suggests, plain code decides.** The AI says which points tell of the same moment, and every match is checked in
-  two ways. Who missed what is then worked out by code, not by the AI.
+  two ways. Who missed what is then worked out by code, not by the AI. On the "What I Missed" board every note shows a person's
+  own words. The AI only sorts the notes and picks one of three fixed questions for a line that nobody finished.
 - **The AI may only draw what was named.** A drawing of a train appears only if someone spoke of a train.
 
 | Part | Made with |
@@ -154,7 +157,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board
 ```
 
 The pages, from `web/`:
@@ -204,6 +207,7 @@ In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 che
 | Transcript, points and voice clips | Ready |
 | Personal postcards | Ready |
 | Comparison: missed and told differently | Ready |
+| "What I Missed", a corkboard of notes to open, hear and mark | Ready |
 | Reading the family's words in another language | Ready |
 | Designed postcards for missed and shared moments | Next |
 | Family and friends boards: one person speaks about many, and each gets only their part | Can be set up, but not recorded yet |

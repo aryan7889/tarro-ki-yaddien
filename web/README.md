@@ -19,6 +19,9 @@ Screens are listed in `src/main.tsx`:
 
 The new screens are in `src/pages`, and `src/api.ts` is the only file that talks to the server.
 
+`src/board` is the "What I Missed" corkboard: `MissedBoard.tsx` hangs the notes, `Note.tsx` is one paper, `Detail.tsx` the
+opened note, `words.ts` every fixed word, and `layout.ts` decides in plain code where each note goes (tests in `tests/board.test.ts`).
+
 ## Design system: Midnight Ember
 
 - `src/styles/tokens.css` is the only place with colour values. Both screens, the portraits and the host's

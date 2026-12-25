@@ -8,6 +8,7 @@ from collections import defaultdict
 
 import config
 import moments
+import notes
 
 from server import db
 
@@ -20,6 +21,12 @@ _locks = defaultdict(threading.Lock)  # one conversation is compared once at a t
 def compare(points):
     """What the AI does. Tests replace it."""
     return moments.group(config.get_client(), points)
+
+
+def study(moment_words, points, heard):
+    """What the AI adds for the board: (moments that are small details, lines whose rest nobody told). Tests replace it."""
+    client = config.get_client()
+    return notes.details(client, moment_words), notes.open_ends(client, points, heard)
 
 
 def stories(con, conversation_id):
@@ -57,7 +64,7 @@ def begin(con, conversation_id):
     """A new version, unless one is already waiting to start."""
     newest = _latest(con, conversation_id)
     if not newest or newest["status"] != "comparing":
-        con.execute("INSERT INTO comparisons VALUES (?,?,?,'comparing',?,?)",
+        con.execute("INSERT INTO comparisons (id, conversation_id, version, status, created_at, method) VALUES (?,?,?,'comparing',?,?)",
                     (uuid.uuid4().hex, conversation_id, newest["version"] + 1 if newest else 1, time.time(), METHOD))
 
 
@@ -105,13 +112,40 @@ def run(conversation_id):
                 _save(con, version["id"], found, {p["id"]: p["key"] for p in points})
                 con.execute("DELETE FROM comparisons WHERE conversation_id = ? AND id != ?", (conversation_id, version["id"]))
                 con.execute("UPDATE comparisons SET status = 'ready' WHERE id = ?", (version["id"],))
-                return
+            _add_notes(conversation_id)  # the comparison is already on the screen, so a problem here can block nothing
+            return
+
+
+def _add_notes(conversation_id):
+    with db.connect() as con:
+        version = _latest(con, conversation_id, "ready")
+        if not version or version["noted"]:
+            return
+        found = moments_of(con, conversation_id)
+        points = _points(con, conversation_id)
+        heard = [(s["name"], h["text"]) for s in stories(con, conversation_id) for h in con.execute(
+            "SELECT text FROM sentences WHERE recording_id = ? ORDER BY number", (s["id"],))]
+    try:
+        small, open_ends = study({m["id"]: " / ".join(p["text"] for p in m["shown"].values()) for m in found}, points, heard)
+    except Exception as error:  # tried again when the server starts next
+        print(f"the notes of a comparison failed: {type(error).__name__}")
+        return
+    keys, home = {p["id"]: p["key"] for p in points}, {i: m["id"] for m in found for i in m["points"]}
+    chosen = {}  # one question about a moment is enough, however many people told it
+    for point, ask in open_ends:
+        if (moment := home.get(keys[point])) and moment not in small:
+            chosen.setdefault(moment, (keys[point], ask))
+    with db.connect() as con:
+        if con.execute("UPDATE comparisons SET noted = 1 WHERE id = ?", (version["id"],)).rowcount:
+            con.executemany("UPDATE moments SET kind = 'detail' WHERE id = ?", [(i,) for i in small])
+            con.executemany("INSERT OR IGNORE INTO open_ends SELECT ?, id, ? FROM points WHERE id = ?",  # it may be deleted by now
+                            [(version["id"], ask, point) for point, ask in chosen.values()])
 
 
 def _save(con, comparison_id, found, keys):
     for position, m in enumerate(found, 1):
         moment_id = uuid.uuid4().hex
-        con.execute("INSERT INTO moments VALUES (?,?,?,?,?)", (moment_id, comparison_id, m["summary"], position, len(m["points"])))
+        con.execute("INSERT INTO moments (id, comparison_id, summary, position, told) VALUES (?,?,?,?,?)", (moment_id, comparison_id, m["summary"], position, len(m["points"])))
         con.executemany("INSERT INTO moment_points VALUES (?,?)", [(moment_id, keys[i]) for i in m["points"]])
         con.executemany("INSERT INTO moment_mentions VALUES (?,?)", [(moment_id, recording) for recording in m["mentioned"]])
         con.executemany("INSERT INTO differences VALUES (?,?,?,?)", [
@@ -130,11 +164,16 @@ def resume_unfinished():
         run(conversation_id)
     for conversation_id in none:
         when_everyone_is_ready(conversation_id)
+    with db.connect() as con:
+        plain = [r["conversation_id"] for r in con.execute("SELECT DISTINCT conversation_id FROM comparisons WHERE status = 'ready' AND noted = 0")]
+    for conversation_id in plain:
+        with _locks[conversation_id]:
+            _add_notes(conversation_id)
 
 
 # ---------- reading one ----------
 
-def _moments(con, conversation_id):
+def moments_of(con, conversation_id):
     """The last good comparison, with only the points that still exist."""
     version = _latest(con, conversation_id, "ready")
     found = []
@@ -146,7 +185,7 @@ def _moments(con, conversation_id):
             continue
         whole = len(points) == m["told"]
         found.append({
-            "id": m["id"], "summary": m["summary"] if whole else points[0]["text"],
+            "id": m["id"], "kind": m["kind"], "summary": m["summary"] if whole else points[0]["text"],
             "points": [p["id"] for p in points], "speakers": {p["id"]: p["recording_id"] for p in points},
             "shown": {p["id"]: {"id": p["id"], "member_id": p["member_id"], "text": p["text"], "clip_url": f"/api/points/{p['id']}/clip"}
                       for p in points},
@@ -156,10 +195,15 @@ def _moments(con, conversation_id):
     return found
 
 
+def open_ends_of(con, conversation_id):
+    version = _latest(con, conversation_id, "ready")
+    return con.execute("SELECT point_id, ask FROM open_ends WHERE comparison_id = ? ORDER BY rowid", (version["id"] if version else "",)).fetchall()
+
+
 def missed(con, conversation_id, member_id):
     """included is False for someone without a finished story, or whose story is newer than the comparison: otherwise
     everything would count as missed."""
-    found = _moments(con, conversation_id)
+    found = moments_of(con, conversation_id)
     speakers = {i: r for m in found for i, r in m["speakers"].items()}
     mine = next((s["id"] for s in stories(con, conversation_id) if s["member_id"] == member_id), None)
     if mine not in speakers.values() or len(set(speakers.values())) < 2:

@@ -115,6 +115,14 @@ CREATE TRIGGER IF NOT EXISTS forget_differences_words AFTER DELETE ON difference
   BEGIN DELETE FROM translations WHERE source_id = old.id; END;
 CREATE TRIGGER IF NOT EXISTS forget_photos_words AFTER DELETE ON photos
   BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+-- What the "What I missed" board adds to a comparison: lines whose rest nobody told. ask: next, why or who.
+CREATE TABLE IF NOT EXISTS open_ends (
+  comparison_id TEXT NOT NULL REFERENCES comparisons(id) ON DELETE CASCADE,
+  point_id TEXT NOT NULL REFERENCES points(id) ON DELETE CASCADE, ask TEXT NOT NULL, PRIMARY KEY (comparison_id, point_id));
+-- What a person did with a note on their own board: remembered, unclear or dismissed. note_key is made in server/board.py.
+CREATE TABLE IF NOT EXISTS note_marks (
+  member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, note_key TEXT NOT NULL, mark TEXT NOT NULL,
+  marked_at REAL NOT NULL, PRIMARY KEY (member_id, note_key));
 CREATE TRIGGER IF NOT EXISTS forget_conversations_words AFTER DELETE ON conversations
   BEGIN DELETE FROM translations WHERE source_id = old.id; END;
 """
@@ -134,6 +142,10 @@ def prepare():
                 con.execute(f"ALTER TABLE recordings ADD COLUMN {name} {kind}")
         if "method" not in {c["name"] for c in con.execute("PRAGMA table_info(comparisons)")}:
             con.execute("ALTER TABLE comparisons ADD COLUMN method INTEGER NOT NULL DEFAULT 1")
+        # Before the "What I missed" board. noted: its small details and open ends are found. kind: event, or detail for a small one.
+        for table, column, kind in (("comparisons", "noted", "INTEGER NOT NULL DEFAULT 0"), ("moments", "kind", "TEXT NOT NULL DEFAULT 'event'")):
+            if column not in {c["name"] for c in con.execute(f"PRAGMA table_info({table})")}:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
     if _open is None:
         # When the last connection closes, SQLite tidies up its log, which can take half a second after every save.
         # One connection that stays open prevents that.

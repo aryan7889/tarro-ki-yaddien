@@ -1,9 +1,9 @@
 import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api, messageOf, type Conversation, type Postcard } from '../api';
+import { MissedBoard } from '../board/MissedBoard';
 import { asParticipant } from '../pages/people';
 import { Scrapbook } from '../scrapbook/Scrapbook';
-import { Missed } from './Missed';
 import { Portrait } from './Portrait';
 import { ReadIn, useReading } from './Reading';
 import { StoryWords } from './StoryWords';
@@ -82,7 +82,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
           {problem && <p role="alert">{problem}</p>}
         </div>
       </div>
-      {cards.length > 1 && <Missed key={`missed-${card.member_id}`} room={room} member={member} say={say} />}
+      {cards.length > 1 && <MissedBoard key={`missed-${card.member_id}`} room={room} member={member} cards={cards} say={say} />}
       {own && <StoryWords key={card.recording_id} recordingId={card.recording_id} onChanged={onChanged} />}
     </section>
   );
