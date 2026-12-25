@@ -157,7 +157,7 @@ fieldset + .form-fields { margin-top: 36px; }
   .wall { --w: clamp(440px, min(42vw, 78dvh), 720px); position: relative; isolation: isolate; padding-bottom: 48px; transition: --mouse-x 0.9s var(--ease), --mouse-y 0.9s var(--ease); }
   /* The room takes the colours of the photo in front. */
   .wall-light { position: absolute; inset: 0; z-index: -1; overflow: hidden; mask-image: linear-gradient(transparent, #000 30%, #000 62%, transparent); }
-  .wall-light img { position: absolute; inset: -6% -4%; width: 108%; height: 112%; object-fit: cover; filter: blur(70px) saturate(1.35); opacity: 0; transition: opacity 1.4s ease; will-change: opacity; }
+  .wall-light img { position: absolute; inset: -6% -4%; width: 108%; height: 112%; object-fit: cover; filter: blur(70px) saturate(1.35); opacity: 0; transition: opacity 0.9s ease; will-change: opacity; }
   .wall-light img[data-on='true'] { opacity: 0.56; }
   .ring[data-wide='true'] { height: calc(var(--w) * 0.625); margin-top: 40px; perspective: 1500px; perspective-origin: 50% 42%; }
   .ring[data-wide='true']::before { content: none; }
@@ -175,7 +175,7 @@ fieldset + .form-fields { margin-top: 36px; }
   .ring[data-wide='true'] button { border-radius: var(--r-m); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3); }
   .ring[data-wide='true'] button::after { opacity: calc(var(--near) * 0.3 + (var(--far) - var(--near)) * 0.16); }
   .ring[data-wide='true'] button img { object-position: 50% 35%; transition: scale 1.2s var(--ease); }
-  .ring[data-wide='true'] [aria-current] img { scale: 1.07; transition: scale 7s ease-out; }
+  .ring[data-wide='true'] [aria-current] img { scale: 1.07; transition: scale 2.5s ease-out; }
   .ring .ring-mirror { position: absolute; top: calc(100% + 6px); left: 0; border-radius: var(--r-m); object-position: 50% 35%; transform: scaleY(-1); opacity: 0.4; mask-image: linear-gradient(transparent 80%, #000); pointer-events: none; }
   .wall-now { position: relative; grid-template-columns: auto minmax(0, 420px) auto; gap: 24px; margin-top: 40px; }
   .wall-now strong { font-size: var(--title-3); }

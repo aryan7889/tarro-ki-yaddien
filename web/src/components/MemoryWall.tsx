@@ -7,8 +7,8 @@ import { Modal } from './Modal';
 import { PhotoRing } from './PhotoRing';
 
 /** It turns by itself this often, and waits longer after someone chose a photo. */
-const TURN_MS = 5000;
-const REST_MS = 15_000;
+const TURN_MS = 1750;
+const REST_MS = 5000;
 /** Laptops get the wide stage, phones and tablets the block. pages.css uses the same width. */
 const laptop = matchMedia('(min-width: 1000px)');
 const onLaptop = (changed: () => void) => { laptop.addEventListener('change', changed); return () => laptop.removeEventListener('change', changed); };
