@@ -32,7 +32,7 @@ export function MemoryWall({ room, onChanged }: Props) {
   const wall = useRef<HTMLElement>(null);
   const touched = useRef(false);
   const [turning, setTurning] = useState(() => !matchMedia('(prefers-reduced-motion: reduce)').matches);
-  const [busy, setBusy] = useState({ pointer: false, focus: false, away: true });
+  const [busy, setBusy] = useState({ held: false, focus: false, away: true, hidden: document.hidden });
   const nextKey = useRef(0);
   const line = useRef<Promise<void>>(Promise.resolve());
 
@@ -54,18 +54,30 @@ export function MemoryWall({ room, onChanged }: Props) {
   const pick = (next: string) => { touched.current = true; choose(next); };
   const step = (by: number) => { touched.current = true; go(index + by); };
   const recording = room.members.find((m) => m.id === room.me)?.status === 'recording';
-  const mayTurn = turning && photos.length > 1 && view === 'wall' && !recording && !busy.pointer && !busy.focus && !busy.away;
+  const mayTurn = turning && photos.length > 1 && view === 'wall' && !recording && !busy.held && !busy.focus && !busy.away && !busy.hidden;
 
   useEffect(() => {
     if (!mayTurn) return;
-    const timer = setTimeout(() => { touched.current = false; if (!document.hidden) go(index + 1); }, touched.current ? REST_MS : TURN_MS);
+    const timer = setTimeout(() => { touched.current = false; go(index + 1); }, touched.current ? REST_MS : TURN_MS);
     return () => clearTimeout(timer);
     // Not on every drawing: the room refreshes every few seconds, which would restart the wait each time.
   }, [mayTurn, id, photos.length]);
   useEffect(() => {
     const seen = new IntersectionObserver(([e]) => setBusy((b) => ({ ...b, away: !e!.isIntersecting })), { threshold: 0.3 });
     seen.observe(wall.current!);
-    return () => seen.disconnect();
+    // Another tab or window in front stops the turning, and coming back starts it again.
+    const onHidden = () => setBusy((b) => ({ ...b, hidden: document.hidden }));
+    // It also waits while a finger or the mouse button is down, wherever that is let go.
+    const onRelease = () => setBusy((b) => (b.held ? { ...b, held: false } : b));
+    document.addEventListener('visibilitychange', onHidden);
+    window.addEventListener('pointerup', onRelease);
+    window.addEventListener('pointercancel', onRelease);
+    return () => {
+      seen.disconnect();
+      document.removeEventListener('visibilitychange', onHidden);
+      window.removeEventListener('pointerup', onRelease);
+      window.removeEventListener('pointercancel', onRelease);
+    };
   }, []);
   useEffect(() => {
     if (!note) return;
@@ -108,17 +120,15 @@ export function MemoryWall({ room, onChanged }: Props) {
   };
   const undo = async (removed: string) => { await change(api.restorePhoto(removed)); choose(removed); };
 
-  /** The stage leans a little towards the mouse, and waits while the mouse is on the photo in front. */
+  /** The stage leans a little towards the mouse. A resting mouse never stops the turning: the photo is so large that it nearly always rests there. */
   const onMouse = (e: PointerEvent<HTMLElement>) => {
     if (e.pointerType !== 'mouse') return;
-    const over = !!(e.target as Element).closest('.ring [aria-current], .wall-now, .wall-turn');
-    if (over !== busy.pointer) setBusy((b) => ({ ...b, pointer: over }));
+    if (busy.focus) setBusy((b) => ({ ...b, focus: false })); // back from the keyboard to the mouse
     const box = e.currentTarget.getBoundingClientRect();
     e.currentTarget.style.setProperty('--mouse-x', String((e.clientX - box.left) / box.width - 0.5));
     e.currentTarget.style.setProperty('--mouse-y', String((e.clientY - box.top) / box.height - 0.5));
   };
   const onMouseGone = (e: PointerEvent<HTMLElement>) => {
-    setBusy((b) => ({ ...b, pointer: false }));
     e.currentTarget.style.removeProperty('--mouse-x');
     e.currentTarget.style.removeProperty('--mouse-y');
   };
@@ -129,7 +139,7 @@ export function MemoryWall({ room, onChanged }: Props) {
     <section ref={wall} className="wall" aria-labelledby="wall-title" data-dropping={dropping}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }} onDrop={onDrop}
-      onPointerMove={onMouse} onPointerLeave={onMouseGone}
+      onPointerDown={() => setBusy((b) => ({ ...b, held: true }))} onPointerMove={onMouse} onPointerLeave={onMouseGone}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setBusy((b) => ({ ...b, focus: true })); }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setBusy((b) => ({ ...b, focus: false })); }}
     >
