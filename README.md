@@ -1,0 +1,205 @@
+# Do Yaadein
+
+**Turns family voices into postcards.** Everyone tells the same memory in their own voice, on their own phone. Each person
+gets a postcard made from their own words, and sees what the others remember that they left out.
+
+Dadi remembers the tea. Papa remembers the lost red shoe. Priya remembers only that the train stopped. Do Yaadein puts
+the three stories side by side, and every line plays the voice of the person who said it.
+
+- [What it does](#what-it-does)
+- [Supported languages](#supported-languages)
+- [How it works](#how-it-works)
+- [Set it up](#set-it-up)
+- [Run it](#run-it)
+- [Test it](#test-it)
+- [Project folders](#project-folders)
+- [Privacy](#privacy)
+- [What is ready](#what-is-ready)
+
+## What it does
+
+1. **Start a conversation.** Give the memory a title, add the people and send each one their private link. There are no
+   passwords.
+2. **Record.** Everyone records alone, whenever it suits them. Words appear on the screen while they speak. They can pause,
+   mute, listen before saving, or upload an audio file.
+3. **Add photos.** Everyone's photos come together on a shared memory wall.
+4. **Open your postcard.** It looks like a scrapbook, with pages to turn. Every note shows who said it and has a button that
+   plays that exact moment of the recording.
+5. **See what you missed.** The app compares all the stories and shows what others told and you did not, and where two people
+   remember the same thing differently. It never says who is right.
+
+It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
+
+**The voice is always real.** Every play button plays the original recording. The app never uses an AI-generated voice.
+
+## Supported languages
+
+You can tell your story in **23 languages**, or choose **Detect my language**. People in one conversation can each speak a
+different language, and their stories are still compared with each other.
+
+| Language | Code | Language | Code | Language | Code |
+|---|---|---|---|---|---|
+| Assamese | `as-IN` | Kashmiri | `ks-IN` | Punjabi | `pa-IN` |
+| Bengali | `bn-IN` | Konkani | `kok-IN` | Sanskrit | `sa-IN` |
+| Bodo | `brx-IN` | Maithili | `mai-IN` | Santali | `sat-IN` |
+| Dogri | `doi-IN` | Malayalam | `ml-IN` | Sindhi | `sd-IN` |
+| English | `en-IN` | Manipuri | `mni-IN` | Tamil | `ta-IN` |
+| Gujarati | `gu-IN` | Marathi | `mr-IN` | Telugu | `te-IN` |
+| Hindi | `hi-IN` | Nepali | `ne-IN` | Urdu | `ur-IN` |
+| Kannada | `kn-IN` | Odia | `or-IN` | | |
+
+- The speech recognition is Sarvam's, and these are the languages it offers. **We have tested Hindi and English so far.**
+- A postcard is written in the language the person spoke.
+- The buttons and menus of the app are in English.
+- Translation is not part of the app yet.
+
+The list is kept in `web/src/data/languages.ts` for the page and in `server/live.py` for the server. Change both together.
+
+## How it works
+
+```mermaid
+flowchart TD
+    A[Each person records alone] --> B[Original audio is kept unchanged]
+    B --> C[Sarvam saaras:v4 turns speech into words with times]
+    C --> D[Sarvam sarvam-105b finds the key points]
+    D --> E[FFmpeg cuts a voice clip for every point]
+    E --> F[Personal postcard]
+    E --> G[All stories are compared]
+    G --> H[What you missed and what is told differently]
+```
+
+- **Every point has proof.** A point links to the exact seconds where it was said. A point without proof is dropped.
+- **The AI suggests, plain code decides.** The AI says which points tell of the same moment, and every match is checked in
+  two ways. Who missed what is then worked out by code, not by the AI.
+- **The AI may only draw what was named.** A drawing of a train appears only if someone spoke of a train.
+
+| Part | Made with |
+|---|---|
+| Pages | React, TypeScript, Vite, three.js |
+| Postcard designs | [OpenUI](https://github.com/thesysdev/openui) |
+| Server | Python, FastAPI, SQLite |
+| Speech and language | [Sarvam AI](https://www.sarvam.ai): `saaras:v4` and `sarvam-105b` |
+| Audio | FFmpeg |
+
+## Set it up
+
+You need:
+
+- Python 3.12 and Node.js 24. These are the versions we use.
+- [FFmpeg](https://ffmpeg.org), with `ffmpeg` and `ffprobe` on your PATH.
+- A Sarvam API key. Transcribing, making postcards and comparing use Sarvam credits.
+- Optional: `cloudflared`, to record on phones.
+
+The commands are for PowerShell on Windows and start in the project folder.
+
+**1. Get the project**
+
+```powershell
+git clone https://github.com/aryan7889/tarro-ki-yaddien.git
+cd tarro-ki-yaddien
+```
+
+**2. Install the Python packages**
+
+```powershell
+python -m venv engine/.venv
+engine/.venv/Scripts/python -m pip install -r engine/requirements.txt
+```
+
+**3. Install and build the pages**
+
+```powershell
+cd web
+$env:OPENUI_TELEMETRY_DISABLED = "1"
+npm ci --ignore-scripts
+npm run build
+cd ..
+```
+
+**4. Add your Sarvam key**
+
+```powershell
+Copy-Item engine/.env.example .env
+```
+
+Open `.env` and put your key after `SARVAM_API_KEY=`. Git ignores this file. Never commit it.
+
+## Run it
+
+| Command | Who can open it |
+|---|---|
+| `engine/.venv/Scripts/python -m server --local` | Only this computer |
+| `engine/.venv/Scripts/python -m server` | Also phones on the same Wi-Fi, but they cannot use their microphone |
+| `engine/.venv/Scripts/python -m server --tunnel` | Anyone with the address or a join link. Phones can record |
+
+Then open <http://localhost:8000>.
+
+Phones allow the microphone only on an https address, and `--tunnel` makes one through Cloudflare. That address is new each
+time, so make new join links after a restart. If the app has its own address, set it in `PUBLIC_URL`.
+
+| Setting | What it does |
+|---|---|
+| `SARVAM_API_KEY` | Your Sarvam key. It stays on the server |
+| `PUBLIC_URL` | The address used in join links |
+| `YAADEIN_DATA` | Another folder for the database, recordings and photos. The default is `data/` |
+
+To work on the pages, start the server and then run `npm run dev` in `web/`. It opens on <http://localhost:5199>.
+
+## Test it
+
+The server tests use stand-ins for Sarvam, so they cost nothing:
+
+```powershell
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook
+```
+
+The pages, from `web/`:
+
+```powershell
+npm test
+```
+
+```powershell
+npm run typecheck
+```
+
+This one measures the comparison on made-up stories with known answers. It asks the real AI, so **it uses Sarvam credits**:
+
+```powershell
+engine/.venv/Scripts/python engine/check_moments.py
+```
+
+In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 checks were right.
+
+## Project folders
+
+| Folder | What is inside |
+|---|---|
+| `web/` | The pages. Start with [web/README.md](web/README.md) |
+| `server/` | The app's server: conversations, links, recordings, photos, postcards and comparisons |
+| `engine/` | The work with Sarvam: speech to text, points, clips and matching. [engine/README.md](engine/README.md) describes the older two-person version, which the app no longer uses |
+| `docs/spec.pdf` | The full plan of the app |
+| `data/` | Your database, recordings and photos. It is made on the first start and never committed |
+
+## Privacy
+
+- Recordings, photos and the database are kept on the computer that runs the app.
+- To do its work, the app sends audio and text to Sarvam. Photos are not sent, but their captions are.
+- With `--tunnel`, everything people open or upload travels through Cloudflare.
+- Everyone in a memory conversation can see and hear everything in it. The recording screen says so before anyone speaks.
+- A join link opens the conversation without a password, so share it only with that person. The app stores only a hash of it.
+- Hidden details inside a photo, such as the place where it was taken, are removed before it is saved.
+
+## What is ready
+
+| Step | State |
+|---|---|
+| Conversations, people and join links | Ready |
+| Recording with live words | Ready |
+| Shared photos | Ready |
+| Transcript, points and voice clips | Ready |
+| Personal postcards | Ready |
+| Comparison: missed and told differently | Ready |
+| Designed postcards for missed and shared moments | Next |
+| Family and friends boards: one person speaks about many, and each gets only their part | Can be set up, but not recorded yet |
+| Work boards with a login | Planned, switched off |
