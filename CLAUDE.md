@@ -28,7 +28,9 @@ The full spec is `docs/spec.pdf`.
 
 - Follow the spec's build order, one step at a time. After each step run its "Done when" check, show the result, and
   wait for a go-ahead before the next step.
-- Commit and push after each change.
+- Before starting a change, commit any work that is not committed yet. Commit and push again after each change.
+- Commit as aryan7889 only. Do not add co-author or "Generated with" lines.
+- The GitHub repository is public. Check that a commit holds no keys, personal details or recordings.
 - Ask before installing anything, including npm and pip packages.
 - If something is unclear, ask instead of guessing.
 
