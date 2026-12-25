@@ -200,6 +200,13 @@ fieldset + .form-fields { margin-top: 36px; }
 /* ---------- postcards ---------- */
 .cards { padding: 40px var(--gutter) 48px; background: var(--ground); }
 .cards > p { margin: 12px 0 16px; max-width: 60ch; color: var(--ink-2); }
+.read-in { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 14px; margin-top: 18px; }
+.read-in label, .read-in label span { display: flex; align-items: center; gap: 10px; }
+.read-in label span { white-space: nowrap; font-weight: var(--w-strong); }
+.read-in select { min-width: 0; max-width: 100%; min-height: var(--control-h); padding: 0 14px; border-radius: var(--r-s); border: 1px solid var(--line-strong); background: var(--well); color: var(--ink); font-size: var(--size-body); }
+.read-in select:hover { border-color: var(--mist); }
+.read-in p { flex-basis: 100%; color: var(--ink-2); }
+@media (max-width: 480px) { .read-in label, .read-in .btn { width: 100%; } .read-in select { flex: 1; } }
 .card-tabs { display: flex; gap: 8px; margin: 22px 0; padding: 4px; overflow-x: auto; }
 .card-tabs button { display: inline-flex; flex: none; align-items: center; gap: 10px; min-height: 52px; padding: 4px 18px 4px 6px; border-radius: var(--r-pill); background: var(--tint-2); transition: background var(--quick), color var(--quick); }
 .card-tabs button:hover { background: var(--tint-3); }

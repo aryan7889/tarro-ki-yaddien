@@ -5,7 +5,7 @@ import { Portrait } from './Portrait';
 import { VoiceButton } from './VoiceButton';
 
 /** What one person did not tell, and what others tell differently. Every line plays the voice of the person who said it. */
-export function Missed({ room, member }: { room: Conversation; member: Member }) {
+export function Missed({ room, member, say }: { room: Conversation; member: Member; say(text: string): string }) {
   const [found, setFound] = useState<MissedStory>();
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -32,9 +32,9 @@ export function Missed({ room, member }: { room: Conversation; member: Member })
         const who = room.members.find((m) => m.id === p.member_id);
         return who && (
           <li key={p.id}>
-            <VoiceButton src={p.clip_url} label={`${who.person.name}, ${p.text}`} />
+            <VoiceButton src={p.clip_url} label={`${who.person.name}, ${say(p.text)}`} />
             <div>
-              <p dir="auto">{p.text}</p>
+              <p dir="auto">{say(p.text)}</p>
               <span className="missed-who"><span><Portrait person={asParticipant(who)} /></span>{who.person.name}</span>
             </div>
           </li>
@@ -60,14 +60,14 @@ export function Missed({ room, member }: { room: Conversation; member: Member })
             <>
               <p>Others told this. {mine ? 'You' : name} did not.</p>
               {/* One voice says it all. A heading would only repeat it. */}
-              <ol className="missed-list">{found.missed.map((m) => <li key={m.id}>{m.points.length > 1 && <h3 dir="auto">{m.summary}</h3>}{said(m.points)}</li>)}</ol>
+              <ol className="missed-list">{found.missed.map((m) => <li key={m.id}>{m.points.length > 1 && <h3 dir="auto">{say(m.summary)}</h3>}{said(m.points)}</li>)}</ol>
             </>
           ) : <p>We found nothing that others told and {mine ? 'you' : name} did not.</p>}
           {found.different.length > 0 && (
             <>
               <h2>Told differently</h2>
               <p>{mine ? 'You' : name} and someone else tell this in two ways.</p>
-              <ol className="missed-list">{found.different.map((d) => <li key={d.id}><h3 dir="auto">{d.note}</h3>{said(d.points)}</li>)}</ol>
+              <ol className="missed-list">{found.different.map((d) => <li key={d.id}><h3 dir="auto">{say(d.note)}</h3>{said(d.points)}</li>)}</ol>
             </>
           )}
         </>

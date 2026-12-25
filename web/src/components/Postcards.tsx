@@ -5,6 +5,7 @@ import { asParticipant } from '../pages/people';
 import { Scrapbook } from '../scrapbook/Scrapbook';
 import { Missed } from './Missed';
 import { Portrait } from './Portrait';
+import { ReadIn, useReading } from './Reading';
 import { StoryWords } from './StoryWords';
 
 /** Everyone's personal postcard. Mine opens first and the faces open the others. */
@@ -13,6 +14,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
   const [chosen, setChosen] = useState('');
   const [early, setEarly] = useState(false);
   const [problem, setProblem] = useState('');
+  const reading = useReading(room);
   const latest = useRef('');
   const load = useCallback(() => api.postcards(room.id).then((all) => {
     const text = JSON.stringify(all);
@@ -37,6 +39,12 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
   const card = order.find((c) => c.member_id === chosen) ?? order[0]!;
   const member = room.members.find((m) => m.id === card.member_id);
   if (!member) return null; // the room is a moment behind
+  const { say } = reading;
+  // The card and its photos in the reader's language. Longer words get more room, because the pages are planned from these.
+  const read = {
+    room: { ...room, title: say(room.title), question: say(room.question), photos: room.photos.map((p) => ({ ...p, caption: say(p.caption) })) },
+    card: { ...card, title: say(card.title), points: card.points.map((p) => ({ ...p, text: say(p.text) })) },
+  };
   const own = card === mine, designing = card.design?.status === 'designing' || !card.design;
   const move = (e: KeyboardEvent) => {
     const step = { ArrowRight: 1, ArrowLeft: -1 }[e.key];
@@ -52,6 +60,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
   return (
     <section className="cards" aria-labelledby="cards-title">
       <h2 id="cards-title">Postcards</h2>
+      <ReadIn reading={reading} />
       {cards.length === 1 && <p>Waiting for one more story.</p>}
       <div className="card-tabs" role="tablist" aria-label="Whose postcard" onKeyDown={move}>
         {order.map((c) => {
@@ -64,7 +73,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
         })}
       </div>
       <div id="card-panel" role="tabpanel" aria-labelledby={`tab-${card.member_id}`}>
-        <Scrapbook key={card.recording_id} room={room} member={member} card={card} />
+        <Scrapbook key={card.recording_id} room={read.room} member={member} card={read.card} />
         <div className="card-below" aria-live="polite">
           {designing && <p>{card.design?.openui ? 'Making a new design. This takes a moment.' : 'The design is being made. The points and voices already work.'}</p>}
           {own && !designing && (card.design!.remakes_left > 0
@@ -73,7 +82,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
           {problem && <p role="alert">{problem}</p>}
         </div>
       </div>
-      {cards.length > 1 && <Missed key={`missed-${card.member_id}`} room={room} member={member} />}
+      {cards.length > 1 && <Missed key={`missed-${card.member_id}`} room={room} member={member} say={say} />}
       {own && <StoryWords key={card.recording_id} recordingId={card.recording_id} onChanged={onChanged} />}
     </section>
   );

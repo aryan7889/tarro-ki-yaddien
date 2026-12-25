@@ -49,11 +49,15 @@ different language, and their stories are still compared with each other.
 | Kannada | `kn-IN` | Odia | `or-IN` | | |
 
 - The speech recognition is Sarvam's, and these are the languages it offers. **We have tested Hindi and English so far.**
-- A postcard is written in the language the person spoke.
+- A postcard is written in the language the person spoke. With **Read in**, each person can read the postcards and "What you
+  missed" in any of the 23 languages, and one button shows the original words again. The voice is never translated.
+- Sarvam Translate makes the translation, and Sarvam's language model checks every line, because a translation can add words
+  nobody said. A line that cannot be translated safely stays as it was spoken. The check is good but not perfect, so a word can
+  still be wrong.
 - The buttons and menus of the app are in English.
-- Translation is not part of the app yet.
 
-The list is kept in `web/src/data/languages.ts` for the page and in `server/live.py` for the server. Change both together.
+The list is kept in `web/src/data/languages.ts` for the page and in `server/live.py` for the server. `engine/translate.py` has the
+names for translating. Change them together.
 
 ## How it works
 
@@ -78,7 +82,7 @@ flowchart TD
 | Pages | React, TypeScript, Vite, three.js |
 | Postcard designs | [OpenUI](https://github.com/thesysdev/openui) |
 | Server | Python, FastAPI, SQLite |
-| Speech and language | [Sarvam AI](https://www.sarvam.ai): `saaras:v4` and `sarvam-105b` |
+| Speech and language | [Sarvam AI](https://www.sarvam.ai): `saaras:v4`, `sarvam-105b` and `sarvam-translate:v1` |
 | Audio | FFmpeg |
 
 ## Set it up
@@ -87,7 +91,7 @@ You need:
 
 - Python 3.12 and Node.js 24. These are the versions we use.
 - [FFmpeg](https://ffmpeg.org), with `ffmpeg` and `ffprobe` on your PATH.
-- A Sarvam API key. Transcribing, making postcards and comparing use Sarvam credits.
+- A Sarvam API key. Transcribing, making postcards, comparing and translating use Sarvam credits.
 - Optional: `cloudflared`, to record on phones.
 
 The commands are for PowerShell on Windows and start in the project folder.
@@ -150,7 +154,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation
 ```
 
 The pages, from `web/`:
@@ -200,6 +204,7 @@ In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 che
 | Transcript, points and voice clips | Ready |
 | Personal postcards | Ready |
 | Comparison: missed and told differently | Ready |
+| Reading the family's words in another language | Ready |
 | Designed postcards for missed and shared moments | Next |
 | Family and friends boards: one person speaks about many, and each gets only their part | Can be set up, but not recorded yet |
 | Work boards with a login | Planned, switched off |

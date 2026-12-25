@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { notesPages, type BookPoint, type Section, type Sorted } from '../src/scrapbook/pages.ts';
+import { notesPages, roomFor, type BookPoint, type Section, type Sorted } from '../src/scrapbook/pages.ts';
 
 const points = (n: number, letters = 40): BookPoint[] => Array.from({ length: n }, (_, i) => ({ ref: `p${i + 1}`, text: 'x'.repeat(letters), clip_url: `/${i}` }));
 const sort = (...pages: Section[]): Sorted => Object.fromEntries(pages.map((page, i) => [`p${i + 1}`, { page, drawings: [] }]));
@@ -23,4 +23,10 @@ test('pages follow the sorting, and a page without content does not exist', () =
 test('a point that was not sorted is still shown', () => {
   const pages = notesPages(points(3), sort('shared'), true);
   assert.deepEqual(pages.map((p) => [p.title, p.left.length + p.right.length]), [['What I shared', 1], ['My story', 2]]);
+});
+
+test('wide letters get more room, other letters the same as before', () => {
+  assert.equal(roomFor('The train stopped'), 17);
+  assert.equal(roomFor('ट्रेन रुकी'), 'ट्रेन रुकी'.length);
+  assert.ok(roomFor('ട്രെയിൻ നിന്നു') > 'ട്രെയിൻ നിന്നു'.length * 1.3);
 });

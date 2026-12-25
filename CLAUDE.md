@@ -67,6 +67,9 @@ The full spec is `docs/spec.pdf`.
   points of one person are never joined. After changing a prompt or rule there, run `engine/check_moments.py` (made-up stories
   with known answers, real Sarvam credits) and raise `METHOD` in `server/comparison.py`, which makes old comparisons again. `server/comparison.py` works out who missed what in plain code each time someone looks. A
   wrong "you missed this" is worse than a hidden one, so keep it careful.
+- Reading language: `server/translation.py` translates points, titles, captions and the comparison once per language, when someone asks, and
+  the table `translations` forgets them with their source. The saved words never change. `engine/translate.py` sends one line at a time
+  (several at once lose lines) and checks each result, because Sarvam Translate adds words nobody said. Never show an unchecked one.
 - The OpenUI packages are pinned and were installed with `--ignore-scripts` and `OPENUI_TELEMETRY_DISABLED=1`. Do the same again.
 - The Sarvam key is in `.env` in the project folder (`engine/.env` also works), on the server. Never send it to the browser or commit it.
 - A recording is one file from start to end; pausing and muting never split it. The original is kept unchanged and an
@@ -83,7 +86,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

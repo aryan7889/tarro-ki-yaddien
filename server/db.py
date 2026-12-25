@@ -99,6 +99,24 @@ CREATE TABLE IF NOT EXISTS photos (
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
   added_by TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, path TEXT NOT NULL, caption TEXT NOT NULL DEFAULT '',
   width INTEGER NOT NULL, height INTEGER NOT NULL, created_at REAL NOT NULL, removed_at REAL);
+
+-- The family's words in another language, for reading only. source_id is the point, recording (its title), moment, difference,
+-- photo or conversation the words belong to, and they are deleted with it.
+CREATE TABLE IF NOT EXISTS translations (
+  source_id TEXT NOT NULL, language TEXT NOT NULL, original TEXT NOT NULL, translated TEXT NOT NULL,
+  PRIMARY KEY (source_id, language, original));
+CREATE TRIGGER IF NOT EXISTS forget_points_words AFTER DELETE ON points
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+CREATE TRIGGER IF NOT EXISTS forget_recordings_words AFTER DELETE ON recordings
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+CREATE TRIGGER IF NOT EXISTS forget_moments_words AFTER DELETE ON moments
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+CREATE TRIGGER IF NOT EXISTS forget_differences_words AFTER DELETE ON differences
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+CREATE TRIGGER IF NOT EXISTS forget_photos_words AFTER DELETE ON photos
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
+CREATE TRIGGER IF NOT EXISTS forget_conversations_words AFTER DELETE ON conversations
+  BEGIN DELETE FROM translations WHERE source_id = old.id; END;
 """
 
 

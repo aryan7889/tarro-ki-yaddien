@@ -5,7 +5,7 @@ import { Portrait } from '../components/Portrait';
 import { VoiceButton } from '../components/VoiceButton';
 import { asParticipant } from '../pages/people';
 import type { StickerName } from '../postcard-library/stickers.ts';
-import { notesPages, seedOf, type BookPoint } from './pages.ts';
+import { notesPages, roomFor, seedOf, type BookPoint, VERY_LONG } from './pages.ts';
 import { Spread, type Book, type Keepsake, type Page } from './Spread';
 import '../postcard-library/postcard.css';
 import './scrapbook.css';
@@ -27,8 +27,8 @@ function plan({ room, member, card }: Omit<Book, 'seed'>, wide: boolean): Page[]
   return [{ kind: 'cover', title: 'Cover', photo: cover }, ...notes.map((page): Page => {
     const used = new Set<StickerName>(), all = [...page.left, ...page.right];
     // A page's free places: beside one or two notes, and next to three on a wide page.
-    const free = (n: number) => (wide ? (n >= 4 ? 0 : 1) : (n >= 2 ? 0 : 1));
-    const [l, r] = [free(page.left.length), free(page.right.length)];
+    const free = (notes: BookPoint[]) => (wide ? notes.length < 4 : notes.length < 2 && !notes.some((p) => roomFor(p.text) > VERY_LONG));
+    const [l, r] = [free(page.left), free(page.right)];
     const leftKeep = l ? keep(page.left.length ? page.left : all, used) : null, rightKeep = r ? keep(page.right, used) : null;
     const empty = (k: Keepsake | null) => !!k && !k.photos.length && !k.drawings.length;
     // An empty place shows the voice as a pattern, but once on a page is enough. Then the notes get the room.

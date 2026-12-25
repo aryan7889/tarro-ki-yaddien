@@ -151,6 +151,7 @@
 .sb-cover { display: flex; flex-direction: column; flex: 1; min-height: 0; justify-content: center; gap: 10px; padding: 0 4px; }
 .sb-label { align-self: flex-start; padding: 5px 12px 6px; rotate: -2deg; font: 700 0.84rem / 1.2 var(--hand); color: var(--sb-ink); background: color-mix(in srgb, var(--sb-tape-0) 88%, var(--sb-white)); clip-path: polygon(0 0, 100% 0, 97% 50%, 100% 100%, 0 100%, 3% 50%); }
 .sb-cover h3 { font: 800 clamp(1.5rem, 6.4vw, 2rem) / 1.24 var(--display); letter-spacing: -0.01em; overflow-wrap: anywhere; text-wrap: balance; }
+[data-wide='false'] .sb-cover { gap: 7px; }
 [data-wide='true'] .sb-cover { gap: 14px; padding: 10px 26px; }
 [data-wide='true'] .sb-cover h3 { font-size: clamp(2rem, 3.4vw, 3rem); }
 .sb-cover p { margin: 0; }

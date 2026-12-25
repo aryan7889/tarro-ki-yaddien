@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, cards, comparison, db, live, photos, story
+from server import audio, cards, comparison, db, live, photos, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -502,6 +502,19 @@ def get_postcards(conversation_id: str, device: Device):
     with db.connect() as con:
         as_storyteller(con, device, conversation_id)
         return cards.personal(con, conversation_id)
+
+
+@app.get("/api/conversations/{conversation_id}/words")
+def get_words(conversation_id: str, language: str, jobs: BackgroundTasks, device: Device):
+    """The words of the postcards and the comparison in another language: {original: translation}. Asking starts the work."""
+    with db.connect() as con:
+        as_storyteller(con, device, conversation_id)
+        if language not in translation.LANGUAGES:
+            raise HTTPException(422, "This language is not supported.")
+        found, start = translation.words(con, conversation_id, language)
+    if start:
+        jobs.add_task(translation.run, conversation_id, language)
+    return found
 
 
 @app.post("/api/designs/{design_id}/remake")

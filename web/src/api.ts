@@ -39,6 +39,9 @@ export interface MissedStory {
   missed: { id: string; summary: string; points: SaidPoint[] }[];
   different: { id: string; note: string; points: SaidPoint[] }[];
 }
+/** words: {original: translation}. Lines that need no translation, or have none yet, are not in it.
+ * held: how many stay as they were said, because no translation of them could be trusted. */
+export interface Translation { state: 'working' | 'ready' | 'failed'; words: Record<string, string>; held: number }
 export interface JoinLink { member_id: string; name: string; url: string }
 export interface PersonDraft { name: string; relation?: string; portrait: number; photo?: File }
 
@@ -144,6 +147,7 @@ export const api = {
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
   postcards: (conversationId: string) => call<Postcard[]>(`/conversations/${conversationId}/postcards`),
+  words: (conversationId: string, language: string) => call<Translation>(`/conversations/${conversationId}/words?language=${language}`),
   compare: (conversationId: string) => post<{ id: string }>(`/conversations/${conversationId}/compare`),
   missed: (conversationId: string, memberId: string) => call<MissedStory>(`/conversations/${conversationId}/missed/${memberId}`),
   remakeCard: (designId: string) => post<{ id: string }>(`/designs/${designId}/remake`),

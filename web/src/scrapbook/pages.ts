@@ -12,9 +12,15 @@ const TITLES: [Section, string][] = [['shared', 'What I shared'], ['memories', '
 const ROOM = { wide: { left: 2, right: 4, longLeft: 60, longRight: 95 }, narrow: { left: 2, right: 2, longLeft: 62, longRight: 62 } };
 type Room = (typeof ROOM)['wide'];
 
+/** The letters of Odia, Tamil, Telugu, Kannada and Malayalam are wider, so the same number of them needs more room. */
+const WIDE_LETTERS = /[\u0b00-\u0d7f]/g;
+export const roomFor = (text: string) => text.length + (text.match(WIDE_LETTERS)?.length ?? 0) / 2;
+/** On a phone a note this long gets the whole half, without a photo beside it. */
+export const VERY_LONG = 90;
+
 /** The two halves of one page, as even as possible. null when the notes do not fit. */
 function halves(points: BookPoint[], room: Room) {
-  const size = (part: BookPoint[], long: number) => part.reduce((sum, p) => sum + (p.text.length > long ? 2 : 1), 0);
+  const size = (part: BookPoint[], long: number) => part.reduce((sum, p) => sum + (roomFor(p.text) > long ? 2 : 1), 0);
   const middle = Math.floor(points.length / 2);
   for (const cut of points.map((_, i) => i).sort((a, b) => Math.abs(a - middle) - Math.abs(b - middle))) {
     const left = points.slice(0, cut), right = points.slice(cut);
