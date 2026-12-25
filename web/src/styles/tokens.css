@@ -120,3 +120,19 @@
   --ease: cubic-bezier(0.22, 0.8, 0.24, 1);
   --quick: 0.2s;
 }
+
+/* ---------- postcards: twelve colour sets. tests/postcard.test.ts checks that every one is easy to read ---------- */
+[data-colours='rainy-night'] { --c-ground: #101a2b; --c-panel: #1b2940; --c-ink: #eef2f7; --c-soft: #b3c0d2; --c-accent: #7fb4e6; --c-on-accent: #0c1420; --c-sky-high: #16243c; --c-sky-low: #3a5677; --c-land: #22354a; --c-land-deep: #17263a; }
+[data-colours='lamp-gold'] { --c-ground: #231508; --c-panel: #38230f; --c-ink: #fff1d6; --c-soft: #dcc299; --c-accent: #f2ab3c; --c-on-accent: #231508; --c-sky-high: #3a1f10; --c-sky-low: #a8582a; --c-land: #4a2a14; --c-land-deep: #331c0d; }
+[data-colours='river-blue'] { --c-ground: #0d2f3a; --c-panel: #154452; --c-ink: #eaf7f7; --c-soft: #a9cdd0; --c-accent: #5fd0c5; --c-on-accent: #08232b; --c-sky-high: #14506a; --c-sky-low: #7cc0cc; --c-land: #1c5a5c; --c-land-deep: #12444a; }
+[data-colours='monsoon-green'] { --c-ground: #10281d; --c-panel: #1b3b2c; --c-ink: #eef6ea; --c-soft: #b2cdb6; --c-accent: #a5d46a; --c-on-accent: #10281d; --c-sky-high: #28564a; --c-sky-low: #8fb8a0; --c-land: #2b5f3c; --c-land-deep: #1d452b; }
+[data-colours='brick-dusk'] { --c-ground: #3a1712; --c-panel: #54241b; --c-ink: #ffeee2; --c-soft: #e6bfae; --c-accent: #ff9d6c; --c-on-accent: #3a1712; --c-sky-high: #5c2434; --c-sky-low: #e58a5c; --c-land: #6b2d20; --c-land-deep: #4c1e17; }
+[data-colours='mango-morning'] { --c-ground: #ffdf9e; --c-panel: #fff0cd; --c-ink: #3d1f08; --c-soft: #6b4320; --c-accent: #a83c0c; --c-on-accent: #fff6e2; --c-sky-high: #ffc46b; --c-sky-low: #ffefc2; --c-land: #c98a2e; --c-land-deep: #a66c1f; }
+[data-colours='rose-evening'] { --c-ground: #3b1730; --c-panel: #552546; --c-ink: #ffeaf2; --c-soft: #e5b8cd; --c-accent: #ff9dbb; --c-on-accent: #3b1730; --c-sky-high: #4a2358; --c-sky-low: #f08da0; --c-land: #6a2c4e; --c-land-deep: #4e1f3b; }
+[data-colours='snow-day'] { --c-ground: #e4eef6; --c-panel: #f8fbfe; --c-ink: #16283c; --c-soft: #43586e; --c-accent: #2b5f94; --c-on-accent: #ffffff; --c-sky-high: #a9c8e2; --c-sky-low: #eff6fb; --c-land: #cddfec; --c-land-deep: #b3cbdd; }
+[data-colours='clay-earth'] { --c-ground: #e9c8ac; --c-panel: #f7e2cf; --c-ink: #3b1a0d; --c-soft: #64391f; --c-accent: #8f3217; --c-on-accent: #fff1e6; --c-sky-high: #e39c6f; --c-sky-low: #f9dcbd; --c-land: #b2643e; --c-land-deep: #94502f; }
+[data-colours='moss-garden'] { --c-ground: #dfe6c6; --c-panel: #f1f5e0; --c-ink: #20301a; --c-soft: #4b5c3c; --c-accent: #3a6321; --c-on-accent: #fbfdf0; --c-sky-high: #b4d0b0; --c-sky-low: #f0f3d0; --c-land: #7fa052; --c-land-deep: #64853f; }
+[data-colours='violet-festival'] { --c-ground: #21153f; --c-panel: #33225c; --c-ink: #f5eeff; --c-soft: #c9b9e6; --c-accent: #ffc44d; --c-on-accent: #21153f; --c-sky-high: #2c1a5e; --c-sky-low: #9a62c4; --c-land: #45307a; --c-land-deep: #33235c; }
+[data-colours='paper-letter'] { --c-ground: #f1ebdd; --c-panel: #fbf8f0; --c-ink: #23242b; --c-soft: #56565c; --c-accent: #9c3b25; --c-on-accent: #fff9ef; --c-sky-high: #c9d3d8; --c-sky-low: #f6efdf; --c-land: #b9ad92; --c-land-deep: #a1957b; }
+/* The stickers' own colours, the same on every card. */
+.pc { --px-ink: #1b1a24; --px-white: #fbf4e6; --px-red: #cf4b3a; --px-orange: #ea8a3c; --px-yellow: #ffd45e; --px-green: #6fae4e; --px-green-deep: #3d7a3a; --px-blue: #4f7fc0; --px-blue-light: #a5d3ee; --px-wood: #8a5834; --px-wood-deep: #5b3721; --px-pink: #f08db0; --px-grey: #9aa4b2; }

@@ -12,7 +12,7 @@ import config
 import points
 import transcribe
 
-from server import audio, db
+from server import audio, cards, db
 
 LONGEST = 2 * 3600   # Sarvam's limit for one file
 SILENCE = -50        # dB; not even whispering is quieter than this
@@ -124,10 +124,11 @@ def _points(row, length):
 def _finish(row, title, found):
     """Everything appears together. A new recording replaces the old one only now, when it is ready."""
     with db.connect() as con:
-        if not con.execute("UPDATE recordings SET status = 'ready', error = NULL, title = ? WHERE id = ?",
+        if not con.execute("UPDATE recordings SET status = 'ready', error = NULL, title = ?, edited = 0 WHERE id = ?",
                            (title, row["id"])).rowcount:
             raise Gone
         con.execute("DELETE FROM points WHERE recording_id = ?", (row["id"],))
+        con.execute("DELETE FROM card_designs WHERE source_id = ?", (row["id"],))
         con.executemany("INSERT INTO points VALUES (?,?,?,?,?,?,?)", found)
         old = con.execute("SELECT * FROM recordings WHERE member_id = ? AND created_at < ?",
                           (row["member_id"], row["created_at"])).fetchall()
@@ -162,6 +163,8 @@ def process(recording_id):
             audio.remove(row)
     except Gone:
         audio.remove(row)
+    else:
+        cards.design(recording_id)  # the words and voices are saved, so a design problem can block nothing
 
 
 def resume_unfinished():
@@ -170,3 +173,4 @@ def resume_unfinished():
         ids = [r["id"] for r in con.execute("SELECT id FROM recordings WHERE status = 'processing'")]
     for recording_id in ids:
         process(recording_id)
+    cards.resume_unfinished()

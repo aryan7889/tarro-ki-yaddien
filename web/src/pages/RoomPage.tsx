@@ -5,7 +5,7 @@ import { AIAvatar } from '../components/AIAvatar';
 import { MemoryWall } from '../components/MemoryWall';
 import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
-import { StoryPoints } from '../components/StoryPoints';
+import { Postcards } from '../components/Postcards';
 import { Invites } from './Invites';
 import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
@@ -61,7 +61,7 @@ export function RoomPage({ id }: { id: string }) {
             {room.type === 'memory' ? (
               <>
                 <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom>
-                {me.recording?.status === 'ready' && <StoryPoints key={me.recording.id} member={me} />}
+                {room.members.some((m) => m.status === 'ready') && <Postcards room={room} onChanged={load} />}
                 <MemoryWall room={room} onChanged={load} />
               </>
             ) : (

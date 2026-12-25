@@ -133,10 +133,10 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       <h2>{room.question || room.title}</h2>
       {review || (recording ? (
         <section className="story-card" aria-label="Your saved story">
-          <h3>{{ processing: 'Finding the points in your story', ready: 'Your story is ready', saved: 'Your story is saved', failed: 'Your story is not ready' }[recording.status]}</h3>
+          <h3>{{ processing: 'Finding the points in your story', ready: 'Your postcard is ready', saved: 'Your story is saved', failed: 'Your story is not ready' }[recording.status]}</h3>
           {recording.playable && <AudioPlayer key={recording.id} src={api.recordingUrl(recording.id)} label="Your saved story" />}
           {recording.status === 'processing' && <p>This takes a minute or two. You can close this page; it continues by itself.</p>}
-          {recording.status === 'ready' && <p>Its points are below. Play one to hear yourself tell it.</p>}
+          {recording.status === 'ready' && <p>It is below, with your own voice on every point.</p>}
           {recording.status === 'saved' && <p>It was saved before the app could find its points. The recording goes to Sarvam for that.</p>}
           {recording.status === 'failed' && <p>{recording.error}{recording.can_retry && ' Try once more, or record again.'}</p>}
           <div className="story-actions">

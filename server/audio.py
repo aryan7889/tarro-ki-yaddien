@@ -1,5 +1,6 @@
 """Keeps recordings. The original is stored unchanged; an MP3 is made for playback, because phones record in
 different formats and not every phone can play every format."""
+import array
 import re
 import shutil
 import subprocess
@@ -105,6 +106,18 @@ def make_transcribable(original, target):
                             "-f", "null", "-"], capture_output=True, text=True, timeout=600)
     loudest = re.search(r"max_volume: (-?[\d.]+) dB", heard.stderr)
     return float(loudest[1]) if loudest else -100.0
+
+
+def loudness(original, count=48):
+    """How loud each part of the recording is, from 0 to 1. The card draws its pattern from this."""
+    heard = run([*reading(original), "-map", "0:a:0", "-ac", "1", "-af", f"{EVEN},aresample=8000,aeval=abs(val(0)),aresample=100",
+                 "-f", "s16le", "-"]).stdout
+    samples = array.array("h", heard[:len(heard) // 2 * 2])
+    size = len(samples) / count
+    parts = [samples[int(i * size):max(int(i * size) + 1, int((i + 1) * size))] for i in range(count)]
+    means = [max(0, sum(p) / len(p)) if p else 0 for p in parts]
+    top = max(means) or 1
+    return [round((m / top) ** 0.6, 2) for m in means]
 
 
 def cut_clips(original, times, targets):

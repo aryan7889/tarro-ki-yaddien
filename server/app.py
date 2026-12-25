@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, db, live, photos, story
+from server import audio, cards, db, live, photos, story
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -260,7 +260,7 @@ def add_member(con, conversation, choice):
 def conversation_json(con, device, c):
     members = con.execute(
         """SELECT p.*, m.id AS member_id, m.joined_at, r.id AS recording_id, r.status AS recording_status,
-             r.duration_sec, r.error, r.playback_path FROM members m JOIN people p ON p.id = m.person_id
+             r.duration_sec, r.error, r.playback_path, r.edited FROM members m JOIN people p ON p.id = m.person_id
            LEFT JOIN recordings r ON r.id = (
              SELECT id FROM recordings WHERE member_id = m.id ORDER BY created_at DESC LIMIT 1)
            WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
@@ -271,7 +271,8 @@ def conversation_json(con, device, c):
                      "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
                      "recording": {"id": m["recording_id"], "status": m["recording_status"], "error": m["error"],
                                    "duration_sec": m["duration_sec"], "playable": m["playback_path"] is not None,
-                                   "can_retry": m["recording_status"] in ("failed", "saved") and m["error"] not in story.FINAL}
+                                   "can_retry": m["recording_status"] in ("failed", "saved") and m["error"] not in story.FINAL,
+                                   "edited": bool(m["edited"])}
                      if m["recording_id"] else None}
                     for m in members],
         "photos": photos.listed(con, c["id"]) if c["type"] == "memory" else []}
@@ -358,6 +359,10 @@ def join(token: str, request: Request, response: Response, device: Device):
 
 # ---------- recordings of a memory conversation ----------
 
+class Correction(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+
+
 def as_storyteller(con, device, conversation_id):
     """Like as_member, but never for a board: its notes are private and get their own endpoints."""
     conversation = as_member(con, device, conversation_id)
@@ -419,7 +424,8 @@ def save_recording(conversation_id: str, jobs: BackgroundTasks, member_id: Annot
 def retry_recording(recording_id: str, jobs: BackgroundTasks, device: Device):
     with db.connect() as con:
         recording_for(con, device, recording_id, own=True)
-        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? AND status IN ('failed', 'saved')",
+        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? "
+                       "AND (status IN ('failed', 'saved') OR status = 'ready' AND edited)",
                        (recording_id,)).rowcount:
             jobs.add_task(story.process, recording_id)
     return {"id": recording_id}
@@ -453,11 +459,25 @@ def get_points(recording_id: str, device: Device):
     with db.connect() as con:
         row = recording_for(con, device, recording_id, own=False)
         points = con.execute("SELECT * FROM points WHERE recording_id = ? ORDER BY position", (recording_id,)).fetchall()
-        heard = con.execute("SELECT number, text, start_sec, end_sec FROM sentences WHERE recording_id = ? ORDER BY number",
+        heard = con.execute("SELECT id, number, text, start_sec, end_sec FROM sentences WHERE recording_id = ? ORDER BY number",
                             (recording_id,)).fetchall()
-    return {"title": row["title"], "sentences": [dict(s) for s in heard],
+    return {"title": row["title"], "edited": bool(row["edited"]), "sentences": [dict(s) for s in heard],
             "points": [{"id": p["id"], "member_id": row["member_id"], "text": p["text"], "start_sec": p["start_sec"],
                         "end_sec": p["end_sec"], "clip_url": f"/api/points/{p['id']}/clip"} for p in points]}
+
+
+@app.patch("/api/sentences/{sentence_id}")
+def correct_sentence(sentence_id: str, body: Correction, device: Device):
+    """The speaker corrects what was heard. The voice stays as it is, and so does the sentence's place in it."""
+    with db.connect() as con:
+        sentence = con.execute("SELECT recording_id FROM sentences WHERE id = ?", (sentence_id,)).fetchone()
+        if not sentence:
+            raise not_found()
+        if recording_for(con, device, sentence["recording_id"], own=True)["status"] == "processing":
+            raise HTTPException(409, "Your story is being prepared. Correct it when that is done.")
+        con.execute("UPDATE sentences SET text = ? WHERE id = ?", (body.text, sentence_id))
+        con.execute("UPDATE recordings SET edited = 1 WHERE id = ?", (sentence["recording_id"],))
+    return {"id": sentence_id}
 
 
 @app.get("/api/points/{point_id}/clip")
@@ -469,6 +489,31 @@ def play_point(point_id: str, device: Device):
         recording_for(con, device, point["recording_id"], own=False)
     return FileResponse(db.DATA / "clips" / point["clip_path"], media_type="audio/mpeg",
                         headers={"Cache-Control": "private, no-cache"})
+
+
+# ---------- postcards of a memory conversation ----------
+
+@app.get("/api/conversations/{conversation_id}/postcards")
+def get_postcards(conversation_id: str, device: Device):
+    """Everyone's personal postcard. All members can see all of them."""
+    with db.connect() as con:
+        as_storyteller(con, device, conversation_id)
+        return cards.personal(con, conversation_id)
+
+
+@app.post("/api/designs/{design_id}/remake")
+def remake(design_id: str, jobs: BackgroundTasks, device: Device):
+    """A new look for my own card. The points and voices never change."""
+    with db.connect() as con:
+        design = con.execute("SELECT * FROM card_designs WHERE id = ? AND card_type = 'personal'", (design_id,)).fetchone()
+        if not design:
+            raise not_found()
+        recording_for(con, device, design["source_id"], own=True)
+        if not con.execute("UPDATE card_designs SET status = 'designing' WHERE id = ? AND status != 'designing' AND remakes_left > 0",
+                           (design_id,)).rowcount:
+            raise HTTPException(409, "This card cannot get a new design right now.")
+    jobs.add_task(cards.remake, design_id)
+    return {"id": design_id}
 
 
 # ---------- photos of a memory conversation ----------

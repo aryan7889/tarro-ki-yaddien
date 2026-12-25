@@ -43,7 +43,8 @@ CREATE TABLE IF NOT EXISTS device_members (
 CREATE TABLE IF NOT EXISTS recordings (
   id TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   original_path TEXT NOT NULL, playback_path TEXT, duration_sec REAL, language TEXT NOT NULL,
-  status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL, title TEXT NOT NULL DEFAULT '');
+  status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL, title TEXT NOT NULL DEFAULT '',
+  levels TEXT NOT NULL DEFAULT '[]', edited INTEGER NOT NULL DEFAULT 0);
 
 -- What was said, and the key points. Times are seconds in the recording. clip_path is inside data/clips.
 CREATE TABLE IF NOT EXISTS sentences (
@@ -54,6 +55,17 @@ CREATE TABLE IF NOT EXISTS points (
   id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
   position INTEGER NOT NULL, text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL,
   clip_path TEXT NOT NULL, UNIQUE (recording_id, position));
+
+-- How a card looks. The words and voices never depend on it. source_id is the recording behind a personal card.
+-- status: designing, ready, or simple when no design could be made. layout and colours keep the next cards different.
+CREATE TABLE IF NOT EXISTS card_designs (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  card_type TEXT NOT NULL CHECK (card_type IN ('personal', 'missed', 'shared', 'private')), source_id TEXT NOT NULL,
+  person_id TEXT NOT NULL REFERENCES people(id), openui_text TEXT, library_version TEXT, layout TEXT, colours TEXT,
+  status TEXT NOT NULL, remakes_left INTEGER NOT NULL DEFAULT 3, created_at REAL NOT NULL,
+  UNIQUE (card_type, source_id, person_id));
+CREATE TRIGGER IF NOT EXISTS forget_designs AFTER DELETE ON recordings
+  BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
 
 -- added_by is a member. removed_at is set for a minute so that removing can be undone; then the photo is deleted.
 CREATE TABLE IF NOT EXISTS photos (
@@ -70,8 +82,11 @@ def prepare():
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         con.executescript(SCHEMA)
-        if "title" not in [c["name"] for c in con.execute("PRAGMA table_info(recordings)")]:  # made before step 4
-            con.execute("ALTER TABLE recordings ADD COLUMN title TEXT NOT NULL DEFAULT ''")
+        there = {c["name"] for c in con.execute("PRAGMA table_info(recordings)")}
+        for name, kind in (("title", "TEXT NOT NULL DEFAULT ''"), ("levels", "TEXT NOT NULL DEFAULT '[]'"),
+                           ("edited", "INTEGER NOT NULL DEFAULT 0")):  # a database made before steps 4 and 5
+            if name not in there:
+                con.execute(f"ALTER TABLE recordings ADD COLUMN {name} {kind}")
     if _open is None:
         # When the last connection closes, SQLite tidies up its log, which can take half a second after every save.
         # One connection that stays open prevents that.

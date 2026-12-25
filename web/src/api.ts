@@ -7,9 +7,14 @@ export interface Recording {
   id: string; status: 'processing' | 'ready' | 'saved' | 'failed'; error: string | null; duration_sec: number | null;
   playable: boolean; can_retry: boolean;
 }
-/** Every point belongs to a member and has its own clip of the original recording. */
-export interface Point { id: string; member_id: string; text: string; start_sec: number; end_sec: number; clip_url: string }
-export interface Story { title: string; points: Point[]; sentences: { number: number; text: string; start_sec: number; end_sec: number }[] }
+/** edited: the speaker corrected a sentence after the points were found. */
+export interface Story { edited: boolean; sentences: { id: string; text: string }[] }
+/** ref names a point inside the design. openui is null until a design is made; the points and voices work without it. */
+export interface Postcard {
+  recording_id: string; member_id: string; title: string; full_url: string; levels: number[];
+  points: { ref: string; text: string; clip_url: string }[];
+  design: { id: string; openui: string | null; status: 'designing' | 'ready' | 'simple'; remakes_left: number } | null;
+}
 export interface Member {
   id: string; person: Person; joined: boolean;
   status: 'not_recorded' | 'recording' | Recording['status'];
@@ -126,6 +131,10 @@ export const api = {
   },
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
+  postcards: (conversationId: string) => call<Postcard[]>(`/conversations/${conversationId}/postcards`),
+  remakeCard: (designId: string) => post<{ id: string }>(`/designs/${designId}/remake`),
+  correctSentence: (id: string, text: string) =>
+    call<{ id: string }>(`/sentences/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),
   story: (recordingId: string) => call<Story>(`/recordings/${recordingId}/points`),
   recordingUrl: (id: string) => `/api/recordings/${id}/audio`,
   sendPhoto,
