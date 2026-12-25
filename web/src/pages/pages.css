@@ -2,7 +2,7 @@
 .page { min-height: 100dvh; display: grid; grid-template-rows: auto 1fr; background: var(--room); }
 .page > main { display: block; padding: clamp(12px, 3vw, 40px) var(--gutter) 64px; }
 .page h2 { font-size: var(--title-1); font-weight: var(--w-display); line-height: 1.05; letter-spacing: var(--track-display); text-wrap: balance; }
-.page-action { margin-left: auto; }
+.page-action { display: flex; flex: none; align-items: center; gap: 14px; margin-left: auto; }
 .page > main.page-message { display: grid; grid-template-rows: none; place-content: center; justify-items: center; gap: 20px; text-align: center; }
 .page-message p { max-width: 44ch; font-size: var(--size-lead); color: var(--ink-2); text-wrap: pretty; }
 .form-problem { margin-top: 18px; padding: 12px 16px; border-radius: var(--r-s); background: var(--danger-wash); border: 1px solid var(--danger); }
@@ -95,6 +95,9 @@ fieldset + .form-fields { margin-top: 36px; }
   .home-scene { position: relative; top: 0; order: -1; height: 230px; }
 }
 @media (max-width: 640px) {
+  .list-link { width: var(--control-h-small); padding: 0; }
+  .list-link svg { flex: none; width: 20px; height: 20px; }
+  .list-link span { display: none; }
   .types, .form-fields { grid-template-columns: minmax(0, 1fr); }
   .home-row { grid-template-columns: minmax(0, 1fr) auto; gap: 6px 14px; padding: 14px 4px; }
   .home-row > svg { display: none; }

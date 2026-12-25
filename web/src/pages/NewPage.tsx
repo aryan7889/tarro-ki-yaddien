@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { api, messageOf, type ConversationType, type SavedPerson } from '../api';
 import { FacePicker } from '../components/AddPersonDialog';
 import { navigate, roomPath } from '../router';
-import { Message, Page } from './Page';
+import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
 import { rememberLink, TYPES } from './people';
 
@@ -53,7 +53,7 @@ export function NewPage({ board }: { board: boolean }) {
 
   if (!known) {
     return (
-      <Page>
+      <Page action={<ListLink />}>
         <main className="form-page">
           <form key="me" className="form-narrow" onSubmit={saveMe}>
             <h2>First, who are you?</h2>
@@ -88,7 +88,7 @@ export function NewPage({ board }: { board: boolean }) {
   };
 
   return (
-    <Page>
+    <Page action={<ListLink />}>
       <main className="form-page">
         <form key="create" onSubmit={create}>
           <h2>{isBoard ? 'New board' : 'New conversation'}</h2>

@@ -6,7 +6,7 @@ import { MemoryWall } from '../components/MemoryWall';
 import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
 import { Invites } from './Invites';
-import { Message, Page } from './Page';
+import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
 import { StoryRoom } from './StoryRoom';
 import { asParticipant, memberStatus, NOTICE, rememberLink, typeLabel } from './people';
@@ -55,7 +55,7 @@ export function RoomPage({ id }: { id: string }) {
   return (
     <div className="room" data-type={room.type}>
       <div className="studio">
-        <Page title={room.title} action={<span className="room-type">{typeLabel(room.type)}</span>}>
+        <Page title={room.title} action={<><span className="room-type">{typeLabel(room.type)}</span><ListLink /></>}>
           <main>
             {room.type === 'memory' ? (
               <>

@@ -1,21 +1,19 @@
 import { ArrowRight, LayoutGrid, Plus } from 'lucide-react';
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api, messageOf, type Conversation, type Person } from '../api';
 import { Portrait } from '../components/Portrait';
 import { StartLink } from '../components/StartLink';
 import { PixelScene } from '../pixel/PixelScene';
-import { BOARDS, HOME, Link, NEW_BOARD, roomPath } from '../router';
+import { BOARDS, CONVERSATIONS, Link, NEW_BOARD, roomPath } from '../router';
 import { Message, Page } from './Page';
 import { asParticipant, conversationStatus, face } from './people';
-
-const LandingPage = lazy(() => import('../landing/LandingPage').then((m) => ({ default: m.LandingPage })));
 
 const FACES = 5;
 const silent = () => 0;
 const dark = (count: number) => Array<number>(count).fill(0);
 const day = (seconds: number) => new Date(seconds * 1000).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
 
-/** Home and Boards: the same screen with a different list. Someone new sees the landing page instead. */
+/** Your conversations and Boards: the same screen with a different list. */
 export function HomePage({ boards }: { boards: boolean }) {
   const [data, setData] = useState<{ all: Conversation[]; me: Person | null }>();
   const [problem, setProblem] = useState('');
@@ -29,7 +27,6 @@ export function HomePage({ boards }: { boards: boolean }) {
 
   if (problem) return <Message title="Your conversations could not be loaded"><p>{problem}</p><button type="button" className="btn primary" onClick={load}>Try again</button></Message>;
   if (!data) return <Page><main /></Page>;
-  if (!boards && !data.all.length) return <Suspense><LandingPage /></Suspense>;
 
   const list = data.all.filter((c) => (c.type !== 'memory') === boards);
   const shown = list.find((c) => c.id === picked);
@@ -44,7 +41,7 @@ export function HomePage({ boards }: { boards: boolean }) {
           <h2>{boards ? 'Boards' : 'Your conversations'}</h2>
           <div className="home-actions">
             {boards
-              ? <><Link className="btn primary" href={NEW_BOARD}><Plus size={18} aria-hidden="true" /> New board</Link><Link className="btn" href={HOME}>Conversations</Link></>
+              ? <><Link className="btn primary" href={NEW_BOARD}><Plus size={18} aria-hidden="true" /> New board</Link><Link className="btn" href={CONVERSATIONS}>Conversations</Link></>
               : <><StartLink /><Link className="btn" href={BOARDS}><LayoutGrid size={18} aria-hidden="true" /> Boards</Link></>}
           </div>
           {!list.length && (

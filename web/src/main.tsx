@@ -2,7 +2,7 @@ import '@fontsource-variable/hanken-grotesk';
 import '@fontsource-variable/red-hat-display';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
-import { BOARDS, CONVERSATION, HOME, NEW, NEW_BOARD, usePath, WELCOME } from './router';
+import { BOARDS, CONVERSATION, CONVERSATIONS, NEW, NEW_BOARD, usePath } from './router';
 import './styles/tokens.css';
 import './styles/studio.css';
 import './styles/controls.css';
@@ -20,17 +20,17 @@ function screenFor(path: string) {
   if (room) return <RoomPage key={room} id={room} />;
   if (token) return <JoinPage key={token} token={token} />;
   switch (path) {
-    case WELCOME: return <LandingPage />;
     case CONVERSATION: return <App />;
     case NEW: return <NewPage key="memory" board={false} />;
     case NEW_BOARD: return <NewPage key="board" board />;
     case BOARDS: return <HomePage key="boards" boards />;
-    default: return <HomePage key="home" boards={false} />;
+    case CONVERSATIONS: return <HomePage key="conversations" boards={false} />;
+    default: return <LandingPage />;
   }
 }
 
 function Screens() {
-  const path = usePath().replace(/\/+$/, '') || HOME;
+  const path = usePath().replace(/\/+$/, '');
   return <Suspense>{screenFor(path)}</Suspense>;
 }
 

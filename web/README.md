@@ -8,7 +8,7 @@ React, TypeScript, Vite and three.js. The pages talk to the server in `../server
 
 Screens are listed in `src/main.tsx`:
 
-- `/`: Home, or the landing page for someone who has no conversations yet. `/welcome` always shows the landing page.
+- `/`: the landing page, always. `/conversations` lists your conversations.
 - `/boards`: the same screen with boards.
 - `/new` and `/new/board`: type, title and people.
 - `/join/<token>`: a private link. It goes straight to the room.

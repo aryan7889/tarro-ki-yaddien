@@ -43,7 +43,8 @@ The full spec is `docs/spec.pdf`.
 
 ## Code
 
-- `web/`: the finished pages (React, Vite, three.js). Keep their design and replace the simulated parts. Colours live
+- `web/`: the finished pages (React, Vite, three.js). Keep their design and replace the simulated parts. The front
+  screen (`/`) is always the landing page in `web/src/landing/`; do not change it unless asked. Colours live
   only in `web/src/styles/tokens.css`. Read `web/README.md` first.
 - `server/`: the app's server (FastAPI). Every endpoint checks who is asking, and a refusal always looks like "not
   found". Join links are secret: store only their hash and never log them.

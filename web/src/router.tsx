@@ -1,9 +1,9 @@
 import { useSyncExternalStore, type AnchorHTMLAttributes, type MouseEvent } from 'react';
 
 /** The app has few screens, so this is the whole router. main.tsx says which screen belongs to which path. */
+/** The front screen: always the landing page, for everyone. */
 export const HOME = '/';
-/** Always the landing page, also for someone who already has conversations. */
-export const WELCOME = '/welcome';
+export const CONVERSATIONS = '/conversations';
 export const BOARDS = '/boards';
 export const NEW = '/new';
 export const NEW_BOARD = '/new/board';
