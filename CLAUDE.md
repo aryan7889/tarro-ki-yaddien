@@ -62,7 +62,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

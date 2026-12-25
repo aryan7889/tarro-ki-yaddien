@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, db, live
+from server import audio, db, live, photos
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -34,6 +34,7 @@ Portrait = Annotated[int, Form(ge=0, le=99)]
 async def lifespan(_):
     db.prepare()
     threading.Thread(target=audio.resume_unfinished, daemon=True).start()
+    photos.delete_removed(older_than=0)
     yield
 
 
@@ -270,7 +271,8 @@ def conversation_json(con, device, c):
                      "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
                      "recording": {"id": m["recording_id"], "status": m["recording_status"], "error": m["error"],
                                    "duration_sec": m["duration_sec"]} if m["recording_id"] else None}
-                    for m in members]}
+                    for m in members],
+        "photos": photos.listed(con, c["id"]) if c["type"] == "memory" else []}
 
 
 @app.get("/api/conversations")
@@ -441,6 +443,67 @@ def play_recording(recording_id: str, device: Device):
         raise not_found()
     return FileResponse(audio.folder() / row["playback_path"], media_type="audio/mpeg",
                         headers={"Cache-Control": "private, no-cache"})
+
+
+# ---------- photos of a memory conversation ----------
+
+class PhotoChange(BaseModel):
+    caption: Annotated[str, StringConstraints(strip_whitespace=True, max_length=120)]
+
+
+def photo_for(con, device, photo_id, own, removed=False):
+    """A photo this device may see, or, with own, one that its person added."""
+    row = con.execute("SELECT * FROM photos WHERE id = ?", (photo_id,)).fetchone()
+    if not row or (row["removed_at"] is not None) != removed:
+        raise not_found()
+    conversation = as_storyteller(con, device, row["conversation_id"])
+    if own and conversation["me"] != row["added_by"]:
+        raise not_found()
+    return row
+
+
+@app.post("/api/conversations/{conversation_id}/photos")
+def add_photo(conversation_id: str, member_id: Annotated[str, Depends(storyteller)],
+              photo: Annotated[UploadFile, File()], small: Annotated[UploadFile, File()]):
+    """One photo per request, so that a bad one never stops the others."""
+    large, little = photos.read(photo), photos.read(small)
+    if not large or not little:
+        raise HTTPException(422, "This photo could not be read, or it is too large.")
+    with db.connect() as con:
+        return {"id": photos.add(con, conversation_id, member_id, large, little)}
+
+
+@app.get("/api/photos/{photo_id}/file")
+def see_photo(photo_id: str, device: Device, small: bool = False):
+    with db.connect() as con:
+        row = photo_for(con, device, photo_id, own=False)
+    return FileResponse(photos.path(row, small), media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})
+
+
+@app.patch("/api/photos/{photo_id}")
+def caption_photo(photo_id: str, body: PhotoChange, device: Device):
+    with db.connect() as con:
+        photo_for(con, device, photo_id, own=True)
+        con.execute("UPDATE photos SET caption = ? WHERE id = ?", (body.caption, photo_id))
+    return {"id": photo_id}
+
+
+@app.delete("/api/photos/{photo_id}")
+def remove_photo(photo_id: str, device: Device):
+    """Gone for everyone at once. It can be put back for a minute, then its files are deleted."""
+    with db.connect() as con:
+        photo_for(con, device, photo_id, own=True)
+        con.execute("UPDATE photos SET removed_at = ? WHERE id = ?", (time.time(), photo_id))
+    photos.delete_later()
+    return {"id": photo_id}
+
+
+@app.post("/api/photos/{photo_id}/restore")
+def restore_photo(photo_id: str, device: Device):
+    with db.connect() as con:
+        photo_for(con, device, photo_id, own=True, removed=True)
+        con.execute("UPDATE photos SET removed_at = NULL WHERE id = ?", (photo_id,))
+    return {"id": photo_id}
 
 
 @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PATCH", "DELETE"])

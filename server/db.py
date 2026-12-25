@@ -41,11 +41,17 @@ CREATE TABLE IF NOT EXISTS recordings (
   id TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   original_path TEXT NOT NULL, playback_path TEXT, duration_sec REAL, language TEXT NOT NULL,
   status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL);
+
+-- added_by is a member. removed_at is set for a minute so that removing can be undone; then the photo is deleted.
+CREATE TABLE IF NOT EXISTS photos (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  added_by TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE, path TEXT NOT NULL, caption TEXT NOT NULL DEFAULT '',
+  width INTEGER NOT NULL, height INTEGER NOT NULL, created_at REAL NOT NULL, removed_at REAL);
 """
 
 
 def prepare():
-    for name in ("avatars", "recordings"):
+    for name in ("avatars", "recordings", "photos"):
         (DATA / name).mkdir(parents=True, exist_ok=True)
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
