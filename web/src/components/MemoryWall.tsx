@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight, ImagePlus, LayoutGrid, Pause, Play, Trash2, X } from 'lucide-react';
-import { useEffect, useRef, useState, type DragEvent, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type KeyboardEvent, type PointerEvent } from 'react';
 import { api, ApiError, messageOf, type Conversation, type Photo } from '../api';
 import { chosenAfter } from '../state/wall';
 import { photoAt } from '../state/ring';
@@ -9,6 +9,9 @@ import { PhotoRing } from './PhotoRing';
 /** It turns by itself this often, and waits longer after someone chose a photo. */
 const TURN_MS = 5000;
 const REST_MS = 15_000;
+/** Laptops get the wide stage, phones and tablets the block. pages.css uses the same width. */
+const laptop = matchMedia('(min-width: 1000px)');
+const onLaptop = (changed: () => void) => { laptop.addEventListener('change', changed); return () => laptop.removeEventListener('change', changed); };
 /** Up to this many photos get a dot each. */
 const DOTS = 7;
 const UNDO_MS = 8000;
@@ -19,6 +22,7 @@ interface Props { room: Conversation; onChanged(): Promise<unknown> }
 /** Everyone's photos on a turning block. Choosing the one in front opens it whole. */
 export function MemoryWall({ room, onChanged }: Props) {
   const { photos } = room;
+  const wide = useSyncExternalStore(onLaptop, () => laptop.matches);
   const [chosen, setChosen] = useState<{ id: string | null; ids: string[] }>({ id: null, ids: [] });
   const [view, setView] = useState<'wall' | 'all' | 'photo'>('wall');
   const [uploads, setUploads] = useState<Upload[]>([]);
@@ -104,16 +108,34 @@ export function MemoryWall({ room, onChanged }: Props) {
   };
   const undo = async (removed: string) => { await change(api.restorePhoto(removed)); choose(removed); };
 
+  /** The stage leans a little towards the mouse, and waits while the mouse is on the photo in front. */
+  const onMouse = (e: PointerEvent<HTMLElement>) => {
+    if (e.pointerType !== 'mouse') return;
+    const over = !!(e.target as Element).closest('.ring [aria-current], .wall-now, .wall-turn');
+    if (over !== busy.pointer) setBusy((b) => ({ ...b, pointer: over }));
+    const box = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.style.setProperty('--mouse-x', String((e.clientX - box.left) / box.width - 0.5));
+    e.currentTarget.style.setProperty('--mouse-y', String((e.clientY - box.top) / box.height - 0.5));
+  };
+  const onMouseGone = (e: PointerEvent<HTMLElement>) => {
+    setBusy((b) => ({ ...b, pointer: false }));
+    e.currentTarget.style.removeProperty('--mouse-x');
+    e.currentTarget.style.removeProperty('--mouse-y');
+  };
+  const near = wide && photos.length ? [...new Set([-1, 0, 1].map((by) => photos[photoAt(index + by, photos.length)]!))] : [];
   const onDrop = (e: DragEvent) => { e.preventDefault(); setDropping(false); take(e.dataTransfer.files); };
 
   return (
     <section ref={wall} className="wall" aria-labelledby="wall-title" data-dropping={dropping}
       onDragOver={(e) => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); setDropping(true); } }}
       onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node)) setDropping(false); }} onDrop={onDrop}
-      onPointerEnter={(e) => { if (e.pointerType === 'mouse') setBusy((b) => ({ ...b, pointer: true })); }} onPointerLeave={() => setBusy((b) => ({ ...b, pointer: false }))}
+      onPointerMove={onMouse} onPointerLeave={onMouseGone}
       onFocus={(e) => { if (e.target.matches(':focus-visible')) setBusy((b) => ({ ...b, focus: true })); }}
       onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setBusy((b) => ({ ...b, focus: false })); }}
     >
+      {near.length > 0 && (
+        <div className="wall-light" aria-hidden="true">{near.map((p) => <img key={p.id} src={p.small_url} alt="" data-on={p.id === id} />)}</div>
+      )}
       <div className="wall-head">
         <h2 id="wall-title">Memory wall <span className="count">{photos.length}</span></h2>
         {photos.length > 3 && <button type="button" className="btn small" onClick={() => setView('all')}><LayoutGrid size={16} aria-hidden="true" /> See all</button>}
@@ -141,7 +163,7 @@ export function MemoryWall({ room, onChanged }: Props) {
       </div>
       {photo ? (
         <>
-          <PhotoRing photos={photos} index={index} label={label} onChoose={pick} onOpen={() => setView('photo')} />
+          <PhotoRing photos={photos} index={index} wide={wide} label={label} onChoose={pick} onOpen={() => setView('photo')} />
           <div className="wall-now">
             {photos.length > 1 && <button type="button" className="btn icon" onClick={() => step(-1)} aria-label="Previous photo"><ChevronLeft size={20} aria-hidden="true" /></button>}
             <p aria-live={mayTurn ? 'off' : 'polite'}><strong>{photo.caption || by(photo)}</strong><span>{photo.caption && `${by(photo)}, `}{index + 1} of {photos.length}</span></p>

@@ -1,9 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
 import type { Photo } from '../api';
-import { nearestPlace, photoAt, placeAfterDrag } from '../state/ring';
+import { nearestPlace, photoAt, placeAfterDrag, reachOf } from '../state/ring';
 
-/** One face in front, one folded back on each side, and one more ready behind each of those. */
-const SLOTS = [-2, -1, 0, 1, 2];
 /** How quickly it settles, in milliseconds. */
 const EASE = 130;
 const still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -11,14 +9,17 @@ const still = matchMedia('(prefers-reduced-motion: reduce)');
 interface Props {
   photos: Photo[];
   index: number;
+  /** A block with one photo on each side, or a wide stage with up to three. The looks are in pages.css. */
+  wide: boolean;
   label(photo: Photo): string;
   onChoose(id: string): void;
   onOpen(): void;
 }
 
-/** Photos on a turning block. It works the same for two photos and for two hundred. */
-export function PhotoRing({ photos, index, label, onChoose, onOpen }: Props) {
+/** Photos that turn past: a block on phones, a wide stage on laptops. It works the same for two photos and for two hundred. */
+export function PhotoRing({ photos, index, wide, label, onChoose, onOpen }: Props) {
   const count = photos.length;
+  const reach = reachOf(count, wide ? 3 : 1);
   const ring = useRef<HTMLUListElement>(null);
   /** Where the block is now, and the place it turns to. Not state: they change on every frame. */
   const now = useRef(index);
@@ -34,11 +35,11 @@ export function PhotoRing({ photos, index, label, onChoose, onOpen }: Props) {
       const { style, dataset } = face as HTMLElement;
       const turn = Number(dataset.place) - now.current;
       style.setProperty('--turn', String(turn));
-      style.visibility = Math.abs(turn) < 1.5 ? 'visible' : 'hidden';
-      style.zIndex = String(10 - Math.round(Math.abs(turn) * 4));
+      style.visibility = Math.abs(turn) < reach + 0.5 ? 'visible' : 'hidden';
+      style.zIndex = String(20 - Math.round(Math.abs(turn) * 4));
     }
     setMiddle(Math.round(now.current));
-  }, []);
+  }, [reach]);
   const spin = useCallback(() => {
     cancelAnimationFrame(frame.current);
     let before = performance.now();
@@ -110,9 +111,11 @@ export function PhotoRing({ photos, index, label, onChoose, onOpen }: Props) {
 
   const front = nearestPlace(middle, index, count);
   return (
-    <ul ref={ring} className="ring" onKeyDown={onKey} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
-      {(count > 1 ? SLOTS : [0]).map((slot) => {
-        const at = middle + slot;
+    <ul ref={ring} className="ring" data-wide={wide} style={{ '--reach': reach } as CSSProperties}
+      onKeyDown={onKey} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}>
+      {/* One more on each side waits out of sight, so its picture is ready. */}
+      {Array.from({ length: count > 1 ? 2 * reach + 3 : 1 }, (_, i) => {
+        const at = count > 1 ? middle + i - reach - 1 : middle;
         const photo = photos[photoAt(at, count)]!;
         const chosen = at === front;
         return (
@@ -121,6 +124,7 @@ export function PhotoRing({ photos, index, label, onChoose, onOpen }: Props) {
               onClick={() => { if (dragged.current) return; if (chosen) onOpen(); else turnTo(at); }}>
               <img src={photo.small_url} alt="" draggable={false} />
             </button>
+            {wide && <img className="ring-mirror" src={photo.small_url} alt="" draggable={false} />}
           </li>
         );
       })}

@@ -7,6 +7,9 @@ export function nearestPlace(from: number, index: number, count: number) {
   return from + (ahead > count / 2 ? ahead - count : ahead);
 }
 
+/** How many photos stand on each side of the one in front, without showing any photo twice (except when there are two). */
+export const reachOf = (count: number, most: number) => (count < 2 ? 0 : Math.max(1, Math.min(most, Math.floor((count - 1) / 2))));
+
 /** Where a drag ends: the nearest photo, but a clear flick always turns at least one. */
 export function placeAfterDrag(from: number, dx: number, width: number) {
   return from + (Math.round(-dx / width) || (Math.abs(dx) > 30 ? -Math.sign(dx) : 0));

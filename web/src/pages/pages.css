@@ -150,6 +150,40 @@ fieldset + .form-fields { margin-top: 36px; }
 .wall-dots { grid-column: 2; display: flex; gap: 8px; }
 .wall-dots i { width: 8px; height: 8px; border-radius: 4px; background: var(--line-strong); transition: width 0.3s var(--ease), background 0.3s; }
 .wall-dots i[data-on='true'] { width: 24px; background: var(--ember); }
+/* ---------- the memory wall on a laptop: a wide stage ---------- */
+@property --mouse-x { syntax: '<number>'; inherits: true; initial-value: 0; }
+@property --mouse-y { syntax: '<number>'; inherits: true; initial-value: 0; }
+@media (min-width: 1000px) {
+  .wall { --w: clamp(440px, min(42vw, 78dvh), 720px); position: relative; isolation: isolate; padding-bottom: 48px; transition: --mouse-x 0.9s var(--ease), --mouse-y 0.9s var(--ease); }
+  /* The room takes the colours of the photo in front. */
+  .wall-light { position: absolute; inset: 0; z-index: -1; overflow: hidden; mask-image: linear-gradient(transparent, #000 30%, #000 62%, transparent); }
+  .wall-light img { position: absolute; inset: -6% -4%; width: 108%; height: 112%; object-fit: cover; filter: blur(70px) saturate(1.35); opacity: 0; transition: opacity 1.4s ease; will-change: opacity; }
+  .wall-light img[data-on='true'] { opacity: 0.56; }
+  .ring[data-wide='true'] { height: calc(var(--w) * 0.625); margin-top: 40px; perspective: 1500px; perspective-origin: 50% 42%; }
+  .ring[data-wide='true']::before { content: none; }
+  .ring[data-wide='true'] li {
+    /* The first step to the side turns the photo; every further step only moves it on. */
+    --side: clamp(-1, var(--turn), 1);
+    --far: max(var(--turn), -1 * var(--turn));
+    --near: min(var(--far), 1);
+    opacity: clamp(0, (var(--reach) + 0.5 - var(--far)) * 2.4, 1);
+    transform:
+      rotateX(calc(var(--mouse-y) * -5deg)) rotateY(calc(var(--mouse-x) * 7deg))
+      translate3d(calc(var(--w) * (var(--side) * 0.71 + (var(--turn) - var(--side)) * 0.33)), 0, calc(var(--w) * (var(--near) * -0.4 - (var(--far) - var(--near)) * 0.17)))
+      rotateY(calc(var(--side) * -46deg));
+  }
+  .ring[data-wide='true'] button { border-radius: var(--r-m); box-shadow: 0 0 0 1px var(--line-strong), var(--shadow-3); }
+  .ring[data-wide='true'] button::after { opacity: calc(var(--near) * 0.3 + (var(--far) - var(--near)) * 0.16); }
+  .ring[data-wide='true'] button img { object-position: 50% 35%; transition: scale 1.2s var(--ease); }
+  .ring[data-wide='true'] [aria-current] img { scale: 1.07; transition: scale 7s ease-out; }
+  .ring .ring-mirror { position: absolute; top: calc(100% + 6px); left: 0; border-radius: var(--r-m); object-position: 50% 35%; transform: scaleY(-1); opacity: 0.4; mask-image: linear-gradient(transparent 80%, #000); pointer-events: none; }
+  .wall-now { position: relative; grid-template-columns: auto minmax(0, 420px) auto; gap: 24px; margin-top: 40px; }
+  .wall-now strong { font-size: var(--title-3); }
+}
+@media (min-width: 1000px) and (prefers-reduced-motion: reduce) {
+  .wall { --mouse-x: 0 !important; --mouse-y: 0 !important; }
+  .ring[data-wide='true'] [aria-current] img { scale: none; }
+}
 .wall-all .modal-body { padding: 22px; }
 .wall-all ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; margin-top: 18px; }
 .wall-all .thumb-open { height: 140px; }
