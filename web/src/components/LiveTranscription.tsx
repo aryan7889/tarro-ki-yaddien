@@ -28,16 +28,16 @@ export function LiveTranscription({ state, simulated, getLevel, onEdit, onOpenMe
 
   useLayoutEffect(() => {
     const el = scroller.current;
-    if (el && pinned.current && !editing) el.scrollTop = el.scrollHeight;
+    if (el && status !== 'ready' && pinned.current && !editing) el.scrollTop = el.scrollHeight;
   }, [segments, live, status, editing]);
 
-  // The stage changes height when the deck below it does.
+  // The stage changes height when the deck below it does. Before the start its text is read from the top.
   useEffect(() => {
     const el = scroller.current!;
-    const observer = new ResizeObserver(() => { if (pinned.current) el.scrollTop = el.scrollHeight; });
+    const observer = new ResizeObserver(() => { if (pinned.current && status !== 'ready') el.scrollTop = el.scrollHeight; });
     observer.observe(el);
     return () => observer.disconnect();
-  }, []);
+  }, [status]);
 
   const onScroll = () => {
     const el = scroller.current!;

@@ -72,6 +72,12 @@ The full spec is `docs/spec.pdf`.
   twice. When people differ, all versions are shown and none is called right, also for someone who told none of them. A timeline gap means the order
   of telling only. If a translation makes two versions the same, the note keeps the original words. Marks belong to one person.
   `layout.ts` gives every note its own column, so notes never cover each other.
+- Board notes are `server/sorting.py`, `engine/sorter.py`, `web/src/pages/BoardNotes.tsx` and `components/LineSorter.tsx` (`board.py` and
+  `web/src/board/` are the corkboard, not these). The AI gives only word numbers and people. Two readings with different questions must
+  agree, or the line is held; names in the text may only stop a line, never send one. The lines are sentences cut by code, because the
+  AI is often one word off. A line lost to "held" is fine, a line sent to the wrong person is not: after changing a prompt or rule run
+  `engine/check_sorting.py` (real Sarvam credits). `conversation_json` must never show that someone on a board recorded a note.
+  Nothing is delivered yet: that is step 9.
 - The shared postcard ("Everyone" tab) is `server/shared.py` with `web/src/scrapbook/Shared.tsx`, `SharedPages.tsx` and `moments.ts`. It shows every moment
   once with everyone's own words and a voice button each; plain code orders the moments and plans the pages. The AI only designs the
   cover picture, once per comparison and never from a disputed moment. It is deleted when any story it came from is deleted.
@@ -94,7 +100,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

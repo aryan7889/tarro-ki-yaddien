@@ -32,6 +32,9 @@ the three stories side by side, and every line plays the voice of the person who
 6. **Open everyone's postcard.** One book holds the whole story: every moment once, who told it, whose story does not have it, and a
    button for each voice.
 
+**On a board** one person speaks about many people in one go. The app sorts every line to the person it is for, and holds each
+line it is not sure about until the speaker chooses. Only the speaker sees the note.
+
 It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
 
 **The voice is always real.** Every play button plays the original recording. The app never uses an AI-generated voice.
@@ -80,6 +83,8 @@ flowchart TD
 - **The AI suggests, plain code decides.** The AI says which points tell of the same moment, and every match is checked in
   two ways. Who missed what is then worked out by code, not by the AI. On the "What I Missed" board every note shows a person's
   own words. The AI only sorts the notes and picks one of three fixed questions for a line that nobody finished.
+- **On a board, two readings must agree.** The AI says which words are one line and who it is for. A second reading answers other
+  questions about each line, and code compares the two. If they differ, or a line is delicate and only talks about someone, it is held.
 - **The AI may only draw what was named.** A drawing of a train appears only if someone spoke of a train.
 
 | Part | Made with |
@@ -159,7 +164,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting
 ```
 
 The pages, from `web/`:
@@ -180,6 +185,14 @@ engine/.venv/Scripts/python engine/check_moments.py
 
 In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 checks were right.
 
+And this one measures the sorting of board notes, also with Sarvam credits:
+
+```powershell
+engine/.venv/Scripts/python engine/check_sorting.py
+```
+
+In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to the wrong person, and 5 were held without need.
+
 ## Project folders
 
 | Folder | What is inside |
@@ -196,6 +209,8 @@ In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 che
 - To do its work, the app sends audio and text to Sarvam. Photos are not sent, but their captions are.
 - With `--tunnel`, everything people open or upload travels through Cloudflare.
 - Everyone in a memory conversation can see and hear everything in it. The recording screen says so before anyone speaks.
+- A note on a board, its lines and its recording can be opened only by the person who recorded it. Other members are not told that
+  it exists.
 - A join link opens the conversation without a password, so share it only with that person. The app stores only a hash of it.
 - Hidden details inside a photo, such as the place where it was taken, are removed before it is saved.
 
@@ -212,5 +227,6 @@ In our last run, three rounds of 11 stories in Hindi and English, 496 of 507 che
 | "What I Missed", a corkboard of notes to open, hear and mark | Ready |
 | Reading the family's words in another language | Ready |
 | The shared postcard, with every moment and every voice once | Ready |
-| Family and friends boards: one person speaks about many, and each gets only their part | Can be set up, but not recorded yet |
+| Family and friends boards: record a note, and the app sorts each line to the person it is for | Ready |
+| Private cards: each person gets only their own lines | Not ready. Nothing on a board is sent to anyone yet |
 | Work boards with a login | Planned, switched off |

@@ -32,7 +32,7 @@ def make(recording_id):
 def resume_unfinished():
     with db.connect() as con:
         none = [r["id"] for r in con.execute(
-            "SELECT id FROM recordings WHERE status = 'ready' AND id NOT IN (SELECT recording_id FROM scrapbooks)")]
+            "SELECT id FROM recordings WHERE status = 'ready' AND id IN (SELECT recording_id FROM points) AND id NOT IN (SELECT recording_id FROM scrapbooks)")]
     for recording_id in none:
         make(recording_id)
 

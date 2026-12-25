@@ -1,16 +1,16 @@
 import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, messageOf, type Conversation, type SavedPerson } from '../api';
-import { AIAvatar } from '../components/AIAvatar';
 import { MemoryWall } from '../components/MemoryWall';
 import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
 import { Postcards } from '../components/Postcards';
+import { BoardNotes } from './BoardNotes';
 import { Invites } from './Invites';
 import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
 import { StoryRoom } from './StoryRoom';
-import { asParticipant, memberStatus, NOTICE, rememberLink, typeLabel } from './people';
+import { asParticipant, memberStatus, rememberLink, typeLabel } from './people';
 
 const REFRESH_MS = 3000;
 const silent = () => 0;
@@ -46,7 +46,7 @@ export function RoomPage({ id }: { id: string }) {
         </div>
         <ul className="people-list" data-many={room.members.length > 5}>
           {room.members.map((m) => (
-            <ParticipantCard key={m.id} person={asParticipant(m)} speaking={false} sessionLive={false} getLevel={silent} status={memberStatus(m)} />
+            <ParticipantCard key={m.id} person={asParticipant(m)} speaking={false} sessionLive={false} getLevel={silent} status={memberStatus(m, room.type)} />
           ))}
         </ul>
       </section>
@@ -58,26 +58,14 @@ export function RoomPage({ id }: { id: string }) {
       <div className="studio">
         <Page title={room.title} action={<><span className="room-type">{typeLabel(room.type)}</span><ListLink /></>}>
           <main>
+            <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom>
             {room.type === 'memory' ? (
               <>
-                <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom>
                 {room.members.some((m) => m.status === 'ready') && <Postcards room={room} onChanged={load} />}
                 <MemoryWall room={room} onChanged={load} />
               </>
             ) : (
-              <>
-                <div className="stage">
-                  <AIAvatar state="idle" getLevel={silent} />
-                  <section className="transcript">
-                    <div className="welcome">
-                      <h2>{room.question || room.title}</h2>
-                      <p>You are here as {me.person.name}. {NOTICE(room.type)}</p>
-                      <p className="room-next">Recording on boards is not connected yet.</p>
-                    </div>
-                  </section>
-                </div>
-                <div className="deck" data-solo={!room.is_host}>{deck}</div>
-              </>
+              <BoardNotes key={me.id} room={room} onAddPerson={() => setAdding(true)} />
             )}
           </main>
         </Page>

@@ -109,7 +109,8 @@ def resume_unfinished():
     """Designs that the server stopped in the middle of, and stories that were ready before there were postcards."""
     with db.connect() as con:
         half = [r["id"] for r in con.execute("SELECT id FROM card_designs WHERE status = 'designing'")]
-        none = [r["id"] for r in con.execute("SELECT id FROM recordings WHERE status = 'ready' AND id NOT IN (SELECT source_id FROM card_designs)")]
+        none = [r["id"] for r in con.execute("SELECT id FROM recordings WHERE status = 'ready' AND id IN (SELECT recording_id FROM points) "
+                                             "AND id NOT IN (SELECT source_id FROM card_designs)")]
     for design_id in half:
         _make(design_id)
     for recording_id in none:

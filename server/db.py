@@ -95,6 +95,20 @@ CREATE TRIGGER IF NOT EXISTS forget_shared_design AFTER DELETE ON recordings
 CREATE TRIGGER IF NOT EXISTS forget_compared_design AFTER DELETE ON comparisons
   BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
 
+-- Board notes. A note is a recording of a board's member; only its speaker may see these. Words keep their place in the
+-- recording. status of a line: held (the speaker must choose), ready, delivered (step 9) or taken_back (nobody gets it).
+-- why a line is held: unclear, not_here, same_name or not_sorted. named is someone it is for who is not on the board.
+CREATE TABLE IF NOT EXISTS words (
+  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE, number INTEGER NOT NULL, text TEXT NOT NULL,
+  start_sec REAL, end_sec REAL, PRIMARY KEY (recording_id, number));
+CREATE TABLE IF NOT EXISTS board_lines (
+  id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE, number INTEGER NOT NULL,
+  text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL, clip_path TEXT NOT NULL, status TEXT NOT NULL,
+  why TEXT NOT NULL DEFAULT '', named TEXT NOT NULL DEFAULT '', UNIQUE (recording_id, number));
+CREATE TABLE IF NOT EXISTS line_people (
+  line_id TEXT NOT NULL REFERENCES board_lines(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id),
+  delivered_at REAL, taken_back_at REAL, PRIMARY KEY (line_id, person_id));
+
 -- Memory Scrapbook: {point ref: {page, drawings}} as JSON. It belongs to the points of this recording.
 CREATE TABLE IF NOT EXISTS scrapbooks (
   recording_id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE, pages TEXT NOT NULL);

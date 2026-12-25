@@ -52,6 +52,15 @@ export interface Board { included: boolean; notes: BoardNote[] }
 /** words: {original: translation}. Lines that need no translation, or have none yet, are not in it.
  * held: how many stay as they were said, because no translation of them could be trusted. */
 export interface Translation { state: 'working' | 'ready' | 'failed'; words: Record<string, string>; held: number }
+/** My own note on a board. held: how many lines wait for my choice. */
+export interface BoardMessage {
+  id: string; created_at: number; status: 'processing' | 'ready' | 'failed'; error: string | null; held: number; playable: boolean; can_retry: boolean;
+}
+/** people are person ids. held waits for the speaker, taken_back goes to nobody. named: who it is for, when they are not on the board. */
+export interface BoardLine {
+  id: string; text: string; people: string[]; status: 'held' | 'ready' | 'delivered' | 'taken_back';
+  why: '' | 'unclear' | 'not_here' | 'same_name' | 'not_sorted'; named: string; clip_url: string;
+}
 export interface JoinLink { member_id: string; name: string; url: string }
 export interface PersonDraft { name: string; relation?: string; portrait: number; photo?: File }
 
@@ -146,13 +155,14 @@ export const api = {
     post<{ id: string; links: JoinLink[] }>('/conversations', body),
   addMember: (conversationId: string, personId: string) => post<JoinLink>(`/conversations/${conversationId}/members`, { id: personId }),
   newLink: (memberId: string) => post<JoinLink>(`/members/${memberId}/link`),
-  live: (id: string, language: string, state: string, sound: Uint8Array<ArrayBuffer>) =>
+  live: (id: string, board: boolean, language: string, state: string, sound: Uint8Array<ArrayBuffer>) =>
     call<{ events: { id: string; text: string; final: boolean }[]; available: boolean }>(
-      `/conversations/${id}/live?language=${language}&state=${state}`, { method: 'POST', body: sound, headers: { 'Content-Type': 'application/octet-stream' } }),
-  saveRecording: (id: string, language: string, sound: Blob) => {
+      `/${board ? 'boards' : 'conversations'}/${id}/live?language=${language}&state=${state}`, { method: 'POST', body: sound, headers: { 'Content-Type': 'application/octet-stream' } }),
+  /** On a board this adds a private note. In a memory conversation it is my story, which replaces the one before. */
+  saveRecording: (id: string, board: boolean, language: string, sound: Blob) => {
     const form = new FormData();
     form.set('file', sound, 'recording');
-    return call<{ id: string }>(`/conversations/${id}/recordings?language=${language}`, { method: 'POST', body: form });
+    return call<{ id: string }>(`/${board ? `boards/${id}/notes` : `conversations/${id}/recordings`}?language=${language}`, { method: 'POST', body: form });
   },
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
@@ -167,6 +177,13 @@ export const api = {
   correctSentence: (id: string, text: string) =>
     call<{ id: string }>(`/sentences/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),
   story: (recordingId: string) => call<Story>(`/recordings/${recordingId}/points`),
+  notes: (boardId: string) => call<BoardMessage[]>(`/boards/${boardId}/notes`),
+  lines: (noteId: string) => call<BoardLine[]>(`/notes/${noteId}/lines`),
+  moveLine: (lineId: string, people: string[]) =>
+    call<{ id: string }>(`/lines/${lineId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ people }) }),
+  retryNote: (id: string) => post<{ id: string }>(`/notes/${id}/retry`),
+  deleteNote: (id: string) => call<{ deleted: boolean }>(`/notes/${id}`, { method: 'DELETE' }),
+  noteUrl: (id: string) => `/api/notes/${id}/audio`,
   recordingUrl: (id: string) => `/api/recordings/${id}/audio`,
   sendPhoto,
   captionPhoto: (id: string, caption: string) =>

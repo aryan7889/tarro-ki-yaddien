@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, board, cards, comparison, db, live, photos, shared, story, translation
+from server import audio, board, cards, comparison, db, live, photos, shared, sorting, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -34,6 +34,7 @@ Portrait = Annotated[int, Form(ge=0, le=99)]
 async def lifespan(_):
     db.prepare()
     threading.Thread(target=story.resume_unfinished, daemon=True).start()
+    threading.Thread(target=sorting.resume_unfinished, daemon=True).start()
     photos.delete_removed(older_than=0)
     yield
 
@@ -265,19 +266,22 @@ def conversation_json(con, device, c):
              SELECT id FROM recordings WHERE member_id = m.id ORDER BY created_at DESC LIMIT 1)
            WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
     compared = comparison.status(con, c["id"])
+    # On a board nobody may learn that someone else has recorded a note. Speakers get their own notes from another endpoint.
+    open_to_all = c["type"] == "memory"
     return {
         "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"],
         "status": {"comparing": "processing", "ready": "ready"}.get(compared, c["status"]), "comparison": compared,
         "created_at": c["created_at"], "me": c["me"], "is_host": is_host(con, device, c),
         "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
-                     "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
+                     "status": "not_recorded" if not open_to_all
+                     else "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
                      "recording": {"id": m["recording_id"], "status": m["recording_status"], "error": m["error"],
                                    "duration_sec": m["duration_sec"], "playable": m["playback_path"] is not None,
                                    "can_retry": m["recording_status"] in ("failed", "saved") and m["error"] not in story.FINAL,
                                    "edited": bool(m["edited"])}
-                     if m["recording_id"] else None}
+                     if m["recording_id"] and open_to_all else None}
                     for m in members],
-        "photos": photos.listed(con, c["id"]) if c["type"] == "memory" else []}
+        "photos": photos.listed(con, c["id"]) if open_to_all else []}
 
 
 @app.get("/api/conversations")
@@ -400,6 +404,10 @@ def known_language(language: str = "auto"):
 async def live_words(request: Request, member_id: Annotated[str, Depends(storyteller)],
                      language: Annotated[str, Depends(known_language)], state: Literal["on", "paused", "end"] = "on"):
     """Raw sound in (16 kHz, 16-bit, mono), words out. Called a few times a second while recording."""
+    return await hear(request, member_id, language, state)
+
+
+async def hear(request, member_id, language, state):
     pcm = b""
     async for piece in request.stream():
         pcm += piece
@@ -492,6 +500,123 @@ def play_point(point_id: str, device: Device):
         recording_for(con, device, point["recording_id"], own=False)
     return FileResponse(db.DATA / "clips" / point["clip_path"], media_type="audio/mpeg",
                         headers={"Cache-Control": "private, no-cache"})
+
+
+# ---------- notes on a board. Only their speaker can see them ----------
+
+def as_speaker(con, device, conversation_id):
+    """Like as_member, but only for boards. Work boards stay closed until the login of build step 10."""
+    conversation = as_member(con, device, conversation_id)
+    if conversation["type"] not in ("family", "friends"):
+        raise not_found()
+    return conversation
+
+
+def board_speaker(conversation_id: str, device: Device):
+    with db.connect() as con:
+        return as_speaker(con, device, conversation_id)["me"]
+
+
+def note_for(con, device, recording_id):
+    """A note this device's person recorded. For everyone else, the host included, it does not exist."""
+    row = con.execute("""SELECT r.*, m.conversation_id, m.person_id FROM recordings r JOIN members m ON m.id = r.member_id
+                         WHERE r.id = ?""", (recording_id,)).fetchone()
+    if not row or as_speaker(con, device, row["conversation_id"])["me"] != row["member_id"]:
+        raise not_found()
+    return row
+
+
+def line_for(con, device, line_id):
+    line = con.execute("SELECT * FROM board_lines WHERE id = ?", (line_id,)).fetchone()
+    if not line:
+        raise not_found()
+    return line, note_for(con, device, line["recording_id"])
+
+
+@app.post("/api/boards/{conversation_id}/live")
+async def live_note_words(request: Request, member_id: Annotated[str, Depends(board_speaker)],
+                          language: Annotated[str, Depends(known_language)], state: Literal["on", "paused", "end"] = "on"):
+    return await hear(request, member_id, language, state)
+
+
+@app.get("/api/boards/{conversation_id}/notes")
+def get_notes(member_id: Annotated[str, Depends(board_speaker)]):
+    """My own notes. It never says whether anyone else has recorded one."""
+    with db.connect() as con:
+        return sorting.notes(con, member_id)
+
+
+@app.post("/api/boards/{conversation_id}/notes")
+def save_note(jobs: BackgroundTasks, member_id: Annotated[str, Depends(board_speaker)],
+              language: Annotated[str, Depends(known_language)], file: Annotated[UploadFile, File()]):
+    """A new note. The ones before it stay."""
+    original = audio.store(file)
+    if not original:
+        raise HTTPException(422, "This file is not a recording we can read, or it is larger than 95 MB.")
+    with db.connect() as con:
+        recording_id = audio.add(con, member_id, original, language)
+    jobs.add_task(sorting.process, recording_id)
+    return {"id": recording_id}
+
+
+@app.get("/api/notes/{recording_id}/lines")
+def get_lines(recording_id: str, device: Device):
+    with db.connect() as con:
+        note_for(con, device, recording_id)
+        return sorting.lines(con, recording_id)
+
+
+@app.get("/api/notes/{recording_id}/audio")
+def play_note(recording_id: str, device: Device):
+    with db.connect() as con:
+        row = note_for(con, device, recording_id)
+    if not row["playback_path"]:
+        raise not_found()
+    return FileResponse(audio.folder() / row["playback_path"], media_type="audio/mpeg",
+                        headers={"Cache-Control": "private, no-store"})
+
+
+@app.post("/api/notes/{recording_id}/retry")
+def retry_note(recording_id: str, jobs: BackgroundTasks, device: Device):
+    with db.connect() as con:
+        note_for(con, device, recording_id)
+        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? AND status = 'failed'",
+                       (recording_id,)).rowcount:
+            jobs.add_task(sorting.process, recording_id)
+    return {"id": recording_id}
+
+
+@app.delete("/api/notes/{recording_id}")
+def delete_note(recording_id: str, device: Device):
+    """The note, its lines and its clips are gone for everyone."""
+    with db.connect() as con:
+        row = note_for(con, device, recording_id)
+        con.execute("DELETE FROM recordings WHERE id = ?", (recording_id,))
+    audio.remove(row)
+    return {"deleted": True}
+
+
+class Receivers(BaseModel):
+    people: list[str]
+
+
+@app.patch("/api/lines/{line_id}")
+def move_line(line_id: str, body: Receivers, device: Device):
+    """The speaker chooses who gets a line: some people, everyone or, with an empty list, nobody."""
+    with db.connect() as con:
+        _, note = line_for(con, device, line_id)
+        chosen = set(body.people)
+        if not chosen <= set(sorting.receivers(con, note["conversation_id"], note["person_id"])):
+            raise HTTPException(422, "Choose people who are on this board.")
+        sorting.give(con, line_id, sorted(chosen))
+    return {"id": line_id}
+
+
+@app.get("/api/lines/{line_id}/clip")
+def play_line(line_id: str, device: Device):
+    with db.connect() as con:
+        line, _ = line_for(con, device, line_id)
+    return FileResponse(db.DATA / "clips" / line["clip_path"], media_type="audio/mpeg", headers={"Cache-Control": "private, no-store"})
 
 
 # ---------- postcards of a memory conversation ----------

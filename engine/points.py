@@ -29,15 +29,20 @@ def _shorter(words, first, last):
     return _shorter(words, first, cut) + _shorter(words, cut + 1, last)
 
 
-def sentences(words):
-    """[{number, text, start, end}, ...] from Sarvam's timed words. Every word stays, in order."""
-    ranges, first = [], 0
+def ranges(words):
+    """The first and last word of every sentence."""
+    found, first = [], 0
     for i, word in enumerate(words):
         if transcribe.ends_sentence(word) or i == len(words) - 1:
-            ranges += _shorter(words, first, i)
+            found += _shorter(words, first, i)
             first = i + 1
+    return found
+
+
+def sentences(words):
+    """[{number, text, start, end}, ...] from Sarvam's timed words. Every word stays, in order."""
     found, waiting = [], ""
-    for first, last in ranges:
+    for first, last in ranges(words):
         text = waiting + " ".join(w["text"] for w in words[first:last + 1])
         times = clips.speech_times(words, first, last)
         if times:

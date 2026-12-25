@@ -28,6 +28,8 @@ const TEXT = {
   endBody: 'Next you can listen to it, save it or record it again.', stay: 'Keep talking', end: 'Finish',
 };
 
+const NOTE_TEXT = { ...TEXT, endTitle: 'Finish your note?', endBody: 'Next you can listen to it, then let the app sort your lines.' };
+
 function savedLanguage() {
   const wanted = localStorage.getItem('story.language');
   return STORY_LANGUAGES.find(([tag]) => tag === wanted)?.[0] ?? 'auto';
@@ -35,8 +37,11 @@ function savedLanguage() {
 
 interface Props { room: Conversation; me: Member; onChanged(): Promise<unknown>; children: ReactNode }
 
-/** Records one person's story. Nobody else's words appear here: hearing them first would change what they remember. */
+/** Records one person's story, or a note on a board. Nobody else's words appear here: hearing them first would change what they
+ *  remember, and on a board they are private. */
 export function StoryRoom({ room, me, onChanged, children }: Props) {
+  const board = room.type !== 'memory';
+  const it = board ? 'note' : 'story';
   const [language, setLanguage] = useState<string>(savedLanguage);
   const [wordsWork, setWordsWork] = useState(true);
   const [problem, setProblem] = useState('');
@@ -47,7 +52,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   const cutOff = useRef(() => {});
 
   const [recorder] = useState(() => createStoryRecorder({
-    conversationId: room.id, speakerId: me.id, language, onLiveWords: setWordsWork, onCutOff: () => cutOff.current(),
+    conversationId: room.id, board, speakerId: me.id, language, onLiveWords: setWordsWork, onCutOff: () => cutOff.current(),
   }));
   const initial = useMemo<ConversationState>(() => ({
     title: '', status: 'ready', muted: false, assistant: 'idle', activeSpeakerId: null, live: null, segments: [],
@@ -96,11 +101,11 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
     setBusy(true);
     setProblem('');
     try {
-      await api.saveRecording(room.id, language, draft!.blob);
+      await api.saveRecording(room.id, board, language, draft!.blob);
       await onChanged();
       reset();
     } catch (error) {
-      setProblem(`Your story is not saved yet. ${messageOf(error)} It is still on this device, so keep this page open.`);
+      setProblem(`Your ${it} is not saved yet. ${messageOf(error)} It is still on this device, so keep this page open.`);
     }
     setBusy(false);
   };
@@ -114,10 +119,10 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   const live = state.status === 'live' || state.status === 'paused';
   const review = draft && (
     <section className="story-card" aria-label="Your recording">
-      <h3>Listen to your story</h3>
+      <h3>Listen to your {it}</h3>
       <AudioPlayer src={draft.url} label="Your recording" />
       <div className="story-actions">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : problem && problem !== CUT_OFF ? 'Try again' : 'Save my story'}</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : problem && problem !== CUT_OFF ? 'Try again' : board ? 'Sort my note' : 'Save my story'}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => (draft.uploaded ? reset() : setDiscarding('draft'))}>{draft.uploaded ? 'Choose another' : 'Record again'}</button>
       </div>
       <p>{recording ? 'Saving replaces the story you saved before.' : NOTICE(room.type)}</p>
@@ -148,6 +153,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       ) : (
         <>
           <p>You are here as {me.person.name}. {NOTICE(room.type)}</p>
+          {board && <p className="story-hint">Speak about everyone in one go, in any order. Say each person’s name before their part.</p>}
           <div className="story-setup">
             <label className="field">I will speak in
               <select value={language} onChange={(e) => { setLanguage(e.target.value); localStorage.setItem('story.language', e.target.value); recorder.setLanguage!(e.target.value); }}>
@@ -156,7 +162,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
             </label>
             {picker}
           </div>
-          <p className="story-privacy">Your recording goes to Sarvam, to show your words and to find the points in your story.</p>
+          <p className="story-privacy">Your recording goes to Sarvam, {board ? 'to show your words and to sort your lines.' : 'to show your words and to find the points in your story.'}</p>
         </>
       ))}
     </div>
@@ -174,7 +180,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       <div className="deck" data-solo={!room.is_host}>
         {!draft && (
           <ConversationControls
-            text={recording ? { ...TEXT, start: 'Record again' } : TEXT} busy={busy} status={state.status} muted={state.muted} getElapsed={getElapsed}
+            text={board ? NOTE_TEXT : recording ? { ...TEXT, start: 'Record again' } : TEXT} busy={busy} status={state.status} muted={state.muted} getElapsed={getElapsed}
             onStart={() => void start()} onPause={actions.pause} onResume={actions.resume} onToggleMute={actions.toggleMute} onEnd={() => void end()}
             onReset={reset}
           />
@@ -204,7 +210,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       {leavingTo && (
         <Modal label="Leave without saving?" className="narrow" onClose={() => setLeavingTo(null)}>
           <h2>Leave without saving?</h2>
-          <p>Your story is not saved yet. If you leave now, this recording is lost.</p>
+          <p>Your {it} is not saved yet. If you leave now, this recording is lost.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setLeavingTo(null)}>Stay here</button>
             <button type="button" className="btn danger" onClick={() => { setLeaveGuard(null); navigate(leavingTo); }}>Leave</button>

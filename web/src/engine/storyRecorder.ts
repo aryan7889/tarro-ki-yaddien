@@ -14,6 +14,8 @@ export interface StoryRecorder extends ConversationEngine {
 
 interface Options {
   conversationId: string;
+  /** On a board the words go through its own private endpoint. */
+  board: boolean;
   speakerId: string;
   language: string;
   onLiveWords(available: boolean): void;
@@ -48,7 +50,7 @@ export function createStoryRecorder(options: Options): StoryRecorder {
 
   const words = createLiveWords({
     speakerId: options.speakerId, emit, elapsed, onAvailable: options.onLiveWords,
-    send: (state, sound) => api.live(options.conversationId, language, state, sound),
+    send: (state, sound) => api.live(options.conversationId, options.board, language, state, sound),
   });
   const track = () => stream?.getAudioTracks()[0];
   const listen = () => {

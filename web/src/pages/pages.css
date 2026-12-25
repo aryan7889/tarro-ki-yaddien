@@ -66,7 +66,7 @@ fieldset + .form-fields { margin-top: 36px; }
 .room .deck .count { margin-left: 8px; font-size: var(--size-note); }
 .room .deck h2 { font-size: var(--title-4); font-weight: var(--w-title); line-height: 1.4; letter-spacing: -0.01em; }
 .room-type { font-size: var(--size-note); color: var(--ink-3); }
-.welcome .room-next { font-size: var(--size-body); color: var(--amber); }
+.welcome .story-hint { margin-top: 10px; font-size: var(--size-body); color: var(--amber); }
 .invites ul { display: grid; gap: 8px; max-height: 300px; margin-top: 10px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--raise-2) transparent; }
 .invites li { display: flex; align-items: center; gap: 12px; padding: 8px 10px; border-radius: var(--r-s); background: var(--tint-1); }
 .invite-main { flex: 1; display: grid; gap: 2px; font-size: var(--size-note); color: var(--ink-3); }
@@ -222,3 +222,39 @@ fieldset + .form-fields { margin-top: 36px; }
 .words form { display: flex; flex: 1; flex-wrap: wrap; align-items: end; gap: 10px; }
 .words .field { flex: 1 1 260px; }
 .words-update { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 16px; }
+
+/* ---------- notes on a board: who gets which line. Only the speaker sees this ---------- */
+.notes { padding-bottom: calc(100px + env(safe-area-inset-bottom)); }
+.note { max-width: 980px; margin-top: 14px; padding: 6px 20px; border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.note[open] { padding-bottom: 20px; }
+.note summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; min-height: 52px; cursor: pointer; }
+.note summary strong { font: var(--w-title) var(--title-4) var(--display); }
+.note summary span { color: var(--ink-2); }
+.note summary span[data-held='true'] { color: var(--amber); font-weight: var(--w-strong); }
+.note > p { color: var(--ink-2); }
+.sorted { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.sorted > li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 12px 14px; border: 1px solid transparent; border-radius: var(--r-s); background: var(--tint-1); }
+.sorted > li[data-held='true'] { border-color: var(--amber); background: color-mix(in srgb, var(--amber) 13%, transparent); }
+.sorted .voice { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--tint-3); color: var(--ink); }
+.sorted .voice[data-playing='true'] { background: var(--ember); color: var(--on-ember); }
+.sorted-text p { font-size: var(--size-lead); line-height: 1.5; overflow-wrap: anywhere; }
+.sorted-text .sorted-why { margin-top: 4px; font-size: var(--size-small); color: var(--amber); }
+.sorted-who { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; max-width: 340px; }
+.receiver { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 3px 14px 3px 5px; border-radius: var(--r-pill); background: var(--tint-2); font-weight: var(--w-strong); }
+.receiver:not(:has(> :is(i, svg))) { padding-left: 14px; color: var(--ink-2); }
+.receiver > svg { margin-left: 8px; }
+.receiver i { display: block; width: 30px; height: 30px; border-radius: 50%; overflow: hidden; }
+.sorted-quote { margin: 14px 0 0; padding: 12px 16px; border-left: 3px solid var(--amber); background: var(--tint-1); font-size: var(--size-lead); overflow-wrap: anywhere; }
+.sorted-all { display: grid; place-items: center; background: var(--tint-3); }
+.note-end { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; margin-top: 18px; }
+.note-end > div { flex: 1 1 280px; max-width: 480px; }
+.note-end p { font-size: var(--size-note); color: var(--ink-2); }
+.note-end .player { margin-top: 8px; }
+@media (max-width: 640px) {
+  .note { padding-inline: 12px; }
+  .sorted > li { grid-template-columns: auto minmax(0, 1fr); }
+  .sorted-who { grid-column: 1 / -1; justify-content: flex-start; max-width: none; }
+  .sorted-who .btn { min-height: 44px; margin-left: auto; }
+}
+/* The hint about names needs a little more height than a memory conversation. */
+@media (min-width: 821px) { .room:not([data-type='memory']) .page > main { grid-template-rows: minmax(570px, 1fr) auto; } }

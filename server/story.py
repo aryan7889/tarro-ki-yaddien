@@ -173,7 +173,8 @@ def process(recording_id):
 def resume_unfinished():
     """Recordings that were being processed when the server stopped."""
     with db.connect() as con:
-        ids = [r["id"] for r in con.execute("SELECT id FROM recordings WHERE status = 'processing'")]
+        ids = [r["id"] for r in con.execute("""SELECT r.id FROM recordings r JOIN members m ON m.id = r.member_id
+               JOIN conversations c ON c.id = m.conversation_id WHERE r.status = 'processing' AND c.type = 'memory'""")]
     for recording_id in ids:
         process(recording_id)
     cards.resume_unfinished()
