@@ -2,6 +2,7 @@ import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, messageOf, type Conversation, type SavedPerson } from '../api';
 import { AIAvatar } from '../components/AIAvatar';
+import { MemoryWall } from '../components/MemoryWall';
 import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
 import { Invites } from './Invites';
@@ -56,7 +57,12 @@ export function RoomPage({ id }: { id: string }) {
       <div className="studio">
         <Page title={room.title} action={<span className="room-type">{typeLabel(room.type)}</span>}>
           <main>
-            {room.type === 'memory' ? <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom> : (
+            {room.type === 'memory' ? (
+              <>
+                <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom>
+                <MemoryWall room={room} onChanged={load} />
+              </>
+            ) : (
               <>
                 <div className="stage">
                   <AIAvatar state="idle" getLevel={silent} />

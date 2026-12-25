@@ -8,10 +8,12 @@ export interface Member {
   status: 'not_recorded' | 'recording' | Recording['status'];
   recording: Recording | null;
 }
+/** added_by is a member's id. The small picture is for the wall, the full one for looking closely. */
+export interface Photo { id: string; added_by: string; caption: string; width: number; height: number; url: string; small_url: string }
 export interface Conversation {
   id: string; type: ConversationType; title: string; question: string; status: string; created_at: number;
   /** The member this phone or browser is. */
-  me: string; is_host: boolean; members: Member[];
+  me: string; is_host: boolean; members: Member[]; photos: Photo[];
 }
 export interface JoinLink { member_id: string; name: string; url: string }
 export interface PersonDraft { name: string; relation?: string; portrait: number; photo?: File }
@@ -21,9 +23,11 @@ export class ApiError extends Error {
   constructor(status: number, message: string) { super(message); this.status = status; }
 }
 
+const UNREACHABLE = 'The app can’t be reached. Check your connection and try again.';
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const answer = await fetch(`/api${path}`, init).catch(() => null);
-  if (!answer) throw new ApiError(0, 'The app can’t be reached. Check your connection and try again.');
+  if (!answer) throw new ApiError(0, UNREACHABLE);
   const body: unknown = await answer.json().catch(() => null);
   if (answer.ok && body !== null) return body as T;
   const detail = (body as { detail?: unknown } | null)?.detail;
@@ -34,14 +38,55 @@ const post = <T>(path: string, body?: unknown) =>
 
 /** Small enough for a phone connection. Drawing it again also drops the place and time stored inside a photo. */
 async function shrink(file: File): Promise<Blob> {
-  const unreadable = () => new ApiError(422, 'That photo could not be opened. Try another one.');
-  const image = await createImageBitmap(file).catch(() => { throw unreadable(); });
+  const image = await open(file);
   const side = Math.min(image.width, image.height), size = Math.min(512, side);
-  const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
-  canvas.getContext('2d')!.drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, size, size);
+  const blob = await draw(image, side, side, size, size);
   image.close();
+  return blob;
+}
+
+const unreadable = () => new ApiError(422, 'That photo could not be opened. Try another one.');
+const open = (file: File) => createImageBitmap(file).catch(() => { throw unreadable(); });
+
+/** The middle part of the image, w by h, drawn at a new size. */
+function draw(image: ImageBitmap, w: number, h: number, width: number, height: number): Promise<Blob> {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const context = canvas.getContext('2d')!;
+  // JPEG has no see-through parts; without this they would turn black.
+  context.fillStyle = 'white';
+  context.fillRect(0, 0, width, height);
+  context.drawImage(image, (image.width - w) / 2, (image.height - h) / 2, w, h, 0, 0, width, height);
   return new Promise((done, fail) => canvas.toBlob((b) => (b ? done(b) : fail(unreadable())), 'image/jpeg', 0.85));
+}
+
+/** The whole photo, no side longer than this. */
+function fit(image: ImageBitmap, longest: number) {
+  const scale = Math.min(1, longest / Math.max(image.width, image.height));
+  return draw(image, image.width, image.height, Math.max(1, Math.round(image.width * scale)), Math.max(1, Math.round(image.height * scale)));
+}
+
+/** fetch cannot tell how much was sent, so photos go through the older XMLHttpRequest. */
+async function sendPhoto(conversationId: string, file: File, onProgress: (part: number) => void): Promise<{ id: string }> {
+  const image = await open(file);
+  const form = new FormData();
+  form.set('photo', await fit(image, 2048), 'photo.jpg');
+  form.set('small', await fit(image, 800), 'small.jpg');
+  image.close();
+  return new Promise((done, fail) => {
+    const request = new XMLHttpRequest();
+    request.open('POST', `/api/conversations/${conversationId}/photos`);
+    request.responseType = 'json';
+    request.upload.onprogress = (e) => { if (e.lengthComputable) onProgress(e.loaded / e.total); };
+    request.onerror = () => fail(new ApiError(0, UNREACHABLE));
+    request.onload = () => {
+      const body = request.response as { id?: string; detail?: unknown } | null;
+      if (request.status === 200 && body?.id) done({ id: body.id });
+      else fail(new ApiError(request.status, typeof body?.detail === 'string' ? body.detail : 'Something went wrong. Try again.'));
+    };
+    request.send(form);
+  });
 }
 
 async function personForm(p: PersonDraft) {
@@ -75,6 +120,11 @@ export const api = {
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
   recordingUrl: (id: string) => `/api/recordings/${id}/audio`,
+  sendPhoto,
+  captionPhoto: (id: string, caption: string) =>
+    call<{ id: string }>(`/photos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption }) }),
+  removePhoto: (id: string) => call<{ id: string }>(`/photos/${id}`, { method: 'DELETE' }),
+  restorePhoto: (id: string) => post<{ id: string }>(`/photos/${id}/restore`),
   join: (token: string) => post<{ conversation_id: string }>(`/join/${encodeURIComponent(token)}`),
 };
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.');

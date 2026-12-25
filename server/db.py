@@ -6,6 +6,8 @@ from pathlib import Path
 
 DATA = Path(os.environ.get("YAADEIN_DATA") or Path(__file__).resolve().parent.parent / "data")
 
+_open = None  # see prepare()
+
 SCHEMA = """
 -- Everyone who can be in a conversation. created_by is whoever saved them; a person who set up
 -- their own profile is saved by themselves.
@@ -51,11 +53,17 @@ CREATE TABLE IF NOT EXISTS photos (
 
 
 def prepare():
+    global _open
     for name in ("avatars", "recordings", "photos"):
         (DATA / name).mkdir(parents=True, exist_ok=True)
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         con.executescript(SCHEMA)
+    if _open is None:
+        # When the last connection closes, SQLite tidies up its log, which can take half a second after every save.
+        # One connection that stays open prevents that.
+        _open = sqlite3.connect(DATA / "app.db", check_same_thread=False)
+        _open.execute("SELECT count(*) FROM people").fetchone()
 
 
 @contextmanager
