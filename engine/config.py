@@ -12,12 +12,11 @@ ROOT = Path(__file__).resolve().parent
 RECORDINGS = ROOT / "recordings"
 OUTPUT = ROOT / "output"
 
-SPEAKERS = ("dadi", "grandchild")
 AUDIO_EXTENSIONS = {".wav", ".mp3", ".m4a", ".aac", ".ogg", ".opus", ".flac", ".mp4", ".webm", ".amr", ".wma", ".aiff"}
 
 STT_MODEL = "saaras:v4"
 LLM_MODEL = "sarvam-105b"
-LANGUAGE = "hi-IN"
+LANGUAGE = "unknown"     # Sarvam detects the language unless the speaker chose one
 
 TEMPERATURE = 0.2        # low = steadier answers
 MAX_TOKENS = 4096        # raised once if an answer is cut off
@@ -29,25 +28,38 @@ REASONING_EFFORT = "none"
 DESIGN_TEMPERATURE = 0.8
 DESIGN_EFFORT = "none"
 
-CLIP_PADDING = 0.5       # most seconds added on each side; stops at the next word
+CLIP_PADDING = 0.3       # most seconds added on each side; stops at the next word
 MIN_CLIP_WORDS = 3
 MAX_STRETCH_WORDS = 15   # how far a clip may grow to reach the end of a sentence
 MAX_CLIP_SECONDS = 20    # longest word range the LLM may choose
 MIN_WORDS = 25           # fewer words cannot give 3 true points
 LONG_STORY_WORDS = 150   # longer stories are split into parts, one point from each
 PARTS = 5
-MIN_DADI_SECONDS = 30    # proves we need the Batch API
 
-# Hindi text must print correctly on a Windows terminal too.
-sys.stdout.reconfigure(encoding="utf-8")
+# Indian scripts must print correctly on a Windows terminal too.
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8")
+
+
+class MissingKey(Exception):
+    """There is no Sarvam key in .env."""
+
+
+def api_key():
+    """The key from the project's .env, or from engine/.env. Never print it."""
+    for folder in (ROOT.parent, ROOT):
+        load_dotenv(folder / ".env")
+        key = os.environ.get("SARVAM_API_KEY", "").strip()
+        if key and key != "your_key_here":
+            return key
+        os.environ.pop("SARVAM_API_KEY", None)
+    return None
 
 
 def get_client():
-    """Create the Sarvam client. The key comes from .env and is never printed."""
-    load_dotenv(ROOT / ".env")
-    key = os.environ.get("SARVAM_API_KEY", "").strip()
-    if not key or key == "your_key_here":
-        sys.exit("SARVAM_API_KEY is missing. Copy .env.example to .env and put your key there.")
+    key = api_key()
+    if not key:
+        raise MissingKey("SARVAM_API_KEY is missing. Copy .env.example to .env and put your key there.")
     return SarvamAI(api_subscription_key=key)
 
 
@@ -66,17 +78,17 @@ def audio_seconds(path):
     try:
         return float(result.stdout.strip())
     except ValueError:
-        sys.exit(f"ffprobe could not read the length of {path}: {result.stderr.strip() or 'no duration'}")
+        raise RuntimeError(f"ffprobe could not read the length of {path}: {result.stderr.strip() or 'no duration'}")
 
 
 def find_recordings():
-    """Return {speaker: file path}. Stops if a recording is missing or ambiguous."""
+    """Return {speaker: file path}. The file name is the speaker's name; any number of people works."""
     found = {}
-    for speaker in SPEAKERS:
-        matches = [p for p in sorted(RECORDINGS.glob("*"))
-                   if p.stem.lower() == speaker and p.suffix.lower() in AUDIO_EXTENSIONS]
-        if len(matches) != 1:
-            problem = "is missing" if not matches else "has more than one file"
-            sys.exit(f"recordings/{speaker}.* {problem}. Record it yourself; do not use an AI voice.")
-        found[speaker] = matches[0]
+    for path in sorted(RECORDINGS.glob("*")):
+        if path.suffix.lower() in AUDIO_EXTENSIONS:
+            if path.stem.lower() in found:
+                sys.exit(f"recordings/{path.stem}.* has more than one file.")
+            found[path.stem.lower()] = path
+    if not found:
+        sys.exit("recordings/ is empty. Record a story yourself; do not use an AI voice.")
     return found

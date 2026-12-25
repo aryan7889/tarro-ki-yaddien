@@ -133,11 +133,14 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       <h2>{room.question || room.title}</h2>
       {review || (recording ? (
         <section className="story-card" aria-label="Your saved story">
-          <h3>{{ processing: 'Preparing your story', saved: 'Your story is saved', failed: 'Your story could not be prepared' }[recording.status]}</h3>
-          {recording.status === 'saved' && <AudioPlayer key={recording.id} src={api.recordingUrl(recording.id)} label="Your saved story" />}
-          {recording.status === 'failed' && <p>{recording.error} Try once more, or record again.</p>}
+          <h3>{{ processing: 'Finding the points in your story', ready: 'Your story is ready', saved: 'Your story is saved', failed: 'Your story is not ready' }[recording.status]}</h3>
+          {recording.playable && <AudioPlayer key={recording.id} src={api.recordingUrl(recording.id)} label="Your saved story" />}
+          {recording.status === 'processing' && <p>This takes a minute or two. You can close this page; it continues by itself.</p>}
+          {recording.status === 'ready' && <p>Its points are below. Play one to hear yourself tell it.</p>}
+          {recording.status === 'saved' && <p>It was saved before the app could find its points. The recording goes to Sarvam for that.</p>}
+          {recording.status === 'failed' && <p>{recording.error}{recording.can_retry && ' Try once more, or record again.'}</p>}
           <div className="story-actions">
-            {recording.status === 'failed' && <button type="button" className="btn small primary" disabled={busy} onClick={() => void change(api.retryRecording(recording.id))}>Retry</button>}
+            {recording.can_retry && <button type="button" className="btn small primary" disabled={busy} onClick={() => void change(api.retryRecording(recording.id))}>{recording.status === 'saved' ? 'Find my points' : 'Retry'}</button>}
             <button type="button" className="btn small" disabled={busy} onClick={() => setDiscarding('saved')}><Trash2 size={16} aria-hidden="true" /> Delete</button>
             {picker}
           </div>
@@ -153,7 +156,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
             </label>
             {picker}
           </div>
-          <p className="story-privacy">While you record, the sound goes to Sarvam to show your words.</p>
+          <p className="story-privacy">Your recording goes to Sarvam, to show your words and to find the points in your story.</p>
         </>
       ))}
     </div>

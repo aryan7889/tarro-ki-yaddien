@@ -10,6 +10,9 @@ import transcribe
 
 BOTH = ("both_remember", "remembered_differently")
 TYPES = BOTH + ("only_dadi", "only_grandchild")
+# This older comparison only knows two people. Build step 6 replaces it with one for any number.
+SPEAKERS = ("dadi", "grandchild")
+NAMES = {"dadi": "Dadi (the grandmother)", "grandchild": "the grandchild"}
 OTHER = {"dadi": "grandchild", "grandchild": "dadi"}
 
 # The final postcard must never judge anyone.
@@ -89,8 +92,8 @@ def check_items(items, transcripts):
                 and ELDER.search(item["summary"])):
             raise llm.InvalidAnswer(f"{label}: the topic names Dadi, but the summary says someone else did it. "
                                     "Name the thing, not the person, in the topic")
-        spoke = {s for s in config.SPEAKERS if item[f"{s}_start"] != -1 or item[f"{s}_end"] != -1}
-        needed = set(config.SPEAKERS) if item["type"] in BOTH else {item["type"].removeprefix("only_")}
+        spoke = {s for s in SPEAKERS if item[f"{s}_start"] != -1 or item[f"{s}_end"] != -1}
+        needed = set(SPEAKERS) if item["type"] in BOTH else {item["type"].removeprefix("only_")}
         if spoke != needed:
             raise llm.InvalidAnswer(f"{label}: type {item['type']} needs word numbers from {sorted(needed)} only, "
                                     f"but there are word numbers from {sorted(spoke)}")
@@ -142,7 +145,7 @@ def merge_repeats(items, transcripts):
             continue
         repeat = item["type"] in BOTH and any(
             k["type"] in BOTH and k["kind"] == item["kind"]
-            and all(_overlap(k["said"][s], item["said"][s]) > 0.5 for s in config.SPEAKERS) for k in kept)
+            and all(_overlap(k["said"][s], item["said"][s]) > 0.5 for s in SPEAKERS) for k in kept)
         if not repeat:
             kept.append(item)
     return kept
@@ -151,7 +154,7 @@ def merge_repeats(items, transcripts):
 def _ask_items(client, transcripts, cards, low, extra=""):
     system = prompts.COMPARE_SYSTEM.format(same_person=prompts.SAME_PERSON, quotes=prompts.QUOTES)
     parts = {}
-    for s in config.SPEAKERS:
+    for s in SPEAKERS:
         parts[f"{s}_card"] = "\n".join(f"- {p['point']}" for p in cards[s])
         parts[f"{s}_words"] = transcribe.numbered(transcripts[s])
 
@@ -163,16 +166,16 @@ def _ask_items(client, transcripts, cards, low, extra=""):
                      validate, lambda a: keep_good_items(a["items"], transcripts, low))
     return [{"topic": i["topic"], "kind": i["kind"], "type": i["type"], "summary": i["summary"],
              "said": {s: {"start_word": i[f"{s}_start"], "end_word": i[f"{s}_end"]}
-                      for s in config.SPEAKERS if i[f"{s}_start"] != -1}} for i in answer["items"]]
+                      for s in SPEAKERS if i[f"{s}_start"] != -1}} for i in answer["items"]]
 
 
 def _first_comparison(client, transcripts, cards):
     """Compare, then make sure that nothing on the two postcards was left out."""
     items = _ask_items(client, transcripts, cards, low=1)
-    missing = [(s, p) for s in config.SPEAKERS for p in cards[s]
+    missing = [(s, p) for s in SPEAKERS for p in cards[s]
                if not ONLY_REMEMBERS.search(p["point"]) and not any(s in i["said"] and _overlap(i["said"][s], p) > 0.5 for i in items)]
     if missing:
-        parts = "\n".join(f"- {prompts.NAMES[s]}, words {p['start_word']}-{p['end_word']}: "
+        parts = "\n".join(f"- {NAMES[s]}, words {p['start_word']}-{p['end_word']}: "
                           f"{_words_of(transcripts, s, p)}" for s, p in missing)
         extra = _ask_items(client, transcripts, cards, 0, prompts.MISSING_PARTS.format(parts=parts))
         # Keep only items about the missing parts, not repeats of the rest.
@@ -198,7 +201,7 @@ def _second_check(client, transcripts, item):
         client, prompts.SECOND_CHECK_SYSTEM.format(same_person=prompts.SAME_PERSON, quotes=prompts.QUOTES,
                                                   kind_rule=prompts.KIND_RULES[item["kind"]]),
         prompts.SECOND_CHECK_USER.format(
-            speaker=prompts.NAMES[speaker], other=prompts.NAMES[other], topic=item["topic"],
+            speaker=NAMES[speaker], other=NAMES[other], topic=item["topic"],
             summary=item["summary"], transcript=transcribe.numbered(words),
             said=_words_of(transcripts, speaker, said)),
         CHECK_SCHEMA, validate, rescue=lambda a: None)
@@ -218,13 +221,13 @@ def _pair_feelings(client, transcripts, items):
     """Two different feelings are never "the same thing", so the second check cannot join them.
     Here we ask instead: did both people feel this during the same moment?"""
     feelings = {s: [i for i in items if i["kind"] == "feeling" and i["type"] == f"only_{s}"]
-                for s in config.SPEAKERS}
+                for s in SPEAKERS}
     pairs = [(d, g) for d in feelings["dadi"] for g in feelings["grandchild"]]
 
     def ask(pair):
-        said = {s: i["said"][s] for s, i in zip(config.SPEAKERS, pair)}
-        parts = {f"{s}_said": _words_of(transcripts, s, said[s]) for s in config.SPEAKERS}
-        parts |= {f"{s}_words": transcribe.numbered(transcripts[s]) for s in config.SPEAKERS}
+        said = {s: i["said"][s] for s, i in zip(SPEAKERS, pair)}
+        parts = {f"{s}_said": _words_of(transcripts, s, said[s]) for s in SPEAKERS}
+        parts |= {f"{s}_words": transcribe.numbered(transcripts[s]) for s in SPEAKERS}
         answer = llm.ask(client, prompts.SAME_MOMENT_SYSTEM.format(same_person=prompts.SAME_PERSON),
                          prompts.SAME_MOMENT_USER.format(**parts), MOMENT_SCHEMA,
                          lambda a: check_summary(f"{a['topic']}. {a['summary']}", "your summary"))
@@ -246,11 +249,11 @@ def _pair_feelings(client, transcripts, items):
 def _match_versions(client, transcripts, items):
     """'Green bangles' and 'red bangles' look like two separate things when seen one at a time.
     Seen together, they are two versions of one thing."""
-    left = {s: [i for i in items if i["type"] == f"only_{s}"] for s in config.SPEAKERS}
+    left = {s: [i for i in items if i["type"] == f"only_{s}"] for s in SPEAKERS}
     if not (left["dadi"] and left["grandchild"]):
         return
     lists = {f"{s}_items": "\n".join(f"{n}. {i['topic']}: {_words_of(transcripts, s, i['said'][s])}"
-                                     for n, i in enumerate(left[s], 1)) for s in config.SPEAKERS}
+                                     for n, i in enumerate(left[s], 1)) for s in SPEAKERS}
 
     def validate(a):
         for p in a["pairs"]:
@@ -280,7 +283,7 @@ def compare(client, transcripts, cards):
         list(pool.map(lambda item: _second_check(client, transcripts, item), items))
     items = [i for i in items if "dropped" not in i]
     items = merge_repeats(items, transcripts)
-    for s in config.SPEAKERS:
+    for s in SPEAKERS:
         clips.complete_sentences(transcripts[s], [i["said"][s] for i in items if s in i["said"]],
                                  0, len(transcripts[s]) - 1)
     return items

@@ -2,7 +2,14 @@
 export type ConversationType = 'memory' | 'family' | 'friends' | 'work';
 export interface Person { id: string; name: string; relation: string; portrait: number; photo_url: string | null }
 export interface SavedPerson extends Person { other_names: string[] }
-export interface Recording { id: string; status: 'processing' | 'saved' | 'failed'; error: string | null; duration_sec: number | null }
+/** 'saved' is a story kept before the app could find points. */
+export interface Recording {
+  id: string; status: 'processing' | 'ready' | 'saved' | 'failed'; error: string | null; duration_sec: number | null;
+  playable: boolean; can_retry: boolean;
+}
+/** Every point belongs to a member and has its own clip of the original recording. */
+export interface Point { id: string; member_id: string; text: string; start_sec: number; end_sec: number; clip_url: string }
+export interface Story { title: string; points: Point[]; sentences: { number: number; text: string; start_sec: number; end_sec: number }[] }
 export interface Member {
   id: string; person: Person; joined: boolean;
   status: 'not_recorded' | 'recording' | Recording['status'];
@@ -119,6 +126,7 @@ export const api = {
   },
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
+  story: (recordingId: string) => call<Story>(`/recordings/${recordingId}/points`),
   recordingUrl: (id: string) => `/api/recordings/${id}/audio`,
   sendPhoto,
   captionPhoto: (id: string, caption: string) =>

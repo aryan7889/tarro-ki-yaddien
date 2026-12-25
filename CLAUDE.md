@@ -48,8 +48,11 @@ The full spec is `docs/spec.pdf`.
   only in `web/src/styles/tokens.css`. Read `web/README.md` first.
 - `server/`: the app's server (FastAPI). Every endpoint checks who is asking, and a refusal always looks like "not
   found". Join links are secret: store only their hash and never log them.
-- `engine/`: the working Sarvam pipeline (Python). Reuse it. When it is connected to the app, remove the fixed "dadi"
-  and "grandchild" speakers and the Hindi-only language setting.
+- `engine/`: the working Sarvam pipeline (Python). The app uses `transcribe`, `points`, `clips` and `llm`, for any
+  speaker and language. `compare`, `portraits`, `design` and `check` are the older two-person version, until build
+  steps 5 and 6 replace them.
+- `server/story.py` turns a recording into sentences, points and clips in the background. A finished transcript is kept,
+  so Retry uses no new transcription credits. Stories saved before step 4 are sent to Sarvam only when their speaker asks.
 - The Sarvam key is in `.env` in the project folder (`engine/.env` also works), on the server. Never send it to the browser or commit it.
 - A recording is one file from start to end; pausing and muting never split it. The original is kept unchanged and an
   MP3 is made for playback. Live words (`server/live.py`) are only for the speaker's screen, and a problem with them
@@ -65,7 +68,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

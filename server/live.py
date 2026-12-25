@@ -2,15 +2,13 @@
 These words are only for the speaker to see. Postcards use the transcript of the saved recording."""
 import asyncio
 import base64
-import os
 import time
-from pathlib import Path
 
-from dotenv import load_dotenv
 from sarvamai import AsyncSarvamAI
 from sarvamai.types import RealtimeAudioInput, RealtimeEnd
 
-ROOT = Path(__file__).resolve().parent.parent
+from config import api_key
+
 MODEL = "saaras:v4"
 CHUNK = 3200           # 100 ms of 16 kHz, 16-bit, mono
 IDLE_SECONDS = 20      # after a pause the connection is closed; speaking again opens a new one
@@ -19,16 +17,6 @@ PRESENT_SECONDS = 12   # how long someone counts as recording after the last sig
 # Codes of Sarvam's realtime page. "auto" detects the language.
 LANGUAGES = {"auto", *(f"{code}-IN" for code in (
     "en hi bn kn ml mr or pa ta te gu as ur ne kok ks sd sa sat mni brx mai doi").split())}
-
-
-def api_key():
-    for folder in (ROOT, ROOT / "engine"):
-        load_dotenv(folder / ".env")
-        key = os.environ.get("SARVAM_API_KEY", "").strip()
-        if key and key != "your_key_here":
-            return key
-        os.environ.pop("SARVAM_API_KEY", None)
-    return None
 
 
 def connect(language):

@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, db, live, photos
+from server import audio, db, live, photos, story
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -33,7 +33,7 @@ Portrait = Annotated[int, Form(ge=0, le=99)]
 @asynccontextmanager
 async def lifespan(_):
     db.prepare()
-    threading.Thread(target=audio.resume_unfinished, daemon=True).start()
+    threading.Thread(target=story.resume_unfinished, daemon=True).start()
     photos.delete_removed(older_than=0)
     yield
 
@@ -260,7 +260,7 @@ def add_member(con, conversation, choice):
 def conversation_json(con, device, c):
     members = con.execute(
         """SELECT p.*, m.id AS member_id, m.joined_at, r.id AS recording_id, r.status AS recording_status,
-             r.duration_sec, r.error FROM members m JOIN people p ON p.id = m.person_id
+             r.duration_sec, r.error, r.playback_path FROM members m JOIN people p ON p.id = m.person_id
            LEFT JOIN recordings r ON r.id = (
              SELECT id FROM recordings WHERE member_id = m.id ORDER BY created_at DESC LIMIT 1)
            WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
@@ -270,7 +270,9 @@ def conversation_json(con, device, c):
         "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
                      "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
                      "recording": {"id": m["recording_id"], "status": m["recording_status"], "error": m["error"],
-                                   "duration_sec": m["duration_sec"]} if m["recording_id"] else None}
+                                   "duration_sec": m["duration_sec"], "playable": m["playback_path"] is not None,
+                                   "can_retry": m["recording_status"] in ("failed", "saved") and m["error"] not in story.FINAL}
+                     if m["recording_id"] else None}
                     for m in members],
         "photos": photos.listed(con, c["id"]) if c["type"] == "memory" else []}
 
@@ -409,7 +411,7 @@ def save_recording(conversation_id: str, jobs: BackgroundTasks, member_id: Annot
         raise HTTPException(422, "This file is not a recording we can read, or it is larger than 95 MB.")
     with db.connect() as con:
         recording_id = audio.add(con, member_id, original, language)
-    jobs.add_task(audio.process, recording_id)
+    jobs.add_task(story.process, recording_id)
     return {"id": recording_id}
 
 
@@ -417,9 +419,9 @@ def save_recording(conversation_id: str, jobs: BackgroundTasks, member_id: Annot
 def retry_recording(recording_id: str, jobs: BackgroundTasks, device: Device):
     with db.connect() as con:
         recording_for(con, device, recording_id, own=True)
-        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? AND status = 'failed'",
+        if con.execute("UPDATE recordings SET status = 'processing', error = NULL WHERE id = ? AND status IN ('failed', 'saved')",
                        (recording_id,)).rowcount:
-            jobs.add_task(audio.process, recording_id)
+            jobs.add_task(story.process, recording_id)
     return {"id": recording_id}
 
 
@@ -442,6 +444,30 @@ def play_recording(recording_id: str, device: Device):
     if not row["playback_path"]:
         raise not_found()
     return FileResponse(audio.folder() / row["playback_path"], media_type="audio/mpeg",
+                        headers={"Cache-Control": "private, no-cache"})
+
+
+@app.get("/api/recordings/{recording_id}/points")
+def get_points(recording_id: str, device: Device):
+    """The title, the points and everything that was heard. Each point names its speaker by member id."""
+    with db.connect() as con:
+        row = recording_for(con, device, recording_id, own=False)
+        points = con.execute("SELECT * FROM points WHERE recording_id = ? ORDER BY position", (recording_id,)).fetchall()
+        heard = con.execute("SELECT number, text, start_sec, end_sec FROM sentences WHERE recording_id = ? ORDER BY number",
+                            (recording_id,)).fetchall()
+    return {"title": row["title"], "sentences": [dict(s) for s in heard],
+            "points": [{"id": p["id"], "member_id": row["member_id"], "text": p["text"], "start_sec": p["start_sec"],
+                        "end_sec": p["end_sec"], "clip_url": f"/api/points/{p['id']}/clip"} for p in points]}
+
+
+@app.get("/api/points/{point_id}/clip")
+def play_point(point_id: str, device: Device):
+    with db.connect() as con:
+        point = con.execute("SELECT recording_id, clip_path FROM points WHERE id = ?", (point_id,)).fetchone()
+        if not point:
+            raise not_found()
+        recording_for(con, device, point["recording_id"], own=False)
+    return FileResponse(db.DATA / "clips" / point["clip_path"], media_type="audio/mpeg",
                         headers={"Cache-Control": "private, no-cache"})
 
 

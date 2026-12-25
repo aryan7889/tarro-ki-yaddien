@@ -50,7 +50,7 @@ def transcripts_ok(transcripts):
 
 def points_ok(transcripts, cards):
     results = []
-    for speaker in config.SPEAKERS:
+    for speaker in compare.SPEAKERS:
         points, words = cards.get(speaker, []), transcripts[speaker]
         results.append((3 <= len(points) <= 5, f"{speaker}: {len(points)} points (needs 3 to 5)"))
         for n, p in enumerate(points, 1):
@@ -71,7 +71,7 @@ def topics_ok(transcripts, items):
     for topic, (wanted, _) in expected.TOPICS.items():
         found = [(i, others) for i, others in zip(items, about) if topic in others]
         right = [i for i, _ in found if i["type"] == wanted and set(i["said"]) == (
-            set(config.SPEAKERS) if wanted in compare.BOTH else {wanted.removeprefix("only_")})]
+            set(compare.SPEAKERS) if wanted in compare.BOTH else {wanted.removeprefix("only_")})]
         # Another item may touch the same words if it is the right answer for a different topic.
         clash = [i for i, others in found if i not in right
                  and not any(o != topic and expected.TOPICS[o][0] == i["type"] for o in others)]
@@ -112,7 +112,7 @@ def judge(transcripts, cards, items):
 
 def load_transcripts(folder):
     return {s: json.loads((folder / "transcripts" / s / "raw.json").read_text(encoding="utf-8"))["words"]
-            for s in config.SPEAKERS}
+            for s in compare.SPEAKERS}
 
 
 def repeat(folder):

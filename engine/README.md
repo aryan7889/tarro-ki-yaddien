@@ -15,8 +15,8 @@ pip install -r requirements.txt
 cd web && npm install
 ```
 
-Copy `.env.example` to `.env` and put your Sarvam key in it. Put the recordings in `recordings/` as `dadi.*` and
-`grandchild.*`, then:
+Copy `.env.example` to `.env` and put your Sarvam key in it. Put the recordings in `recordings/`; each file name is the
+speaker's name. The older comparison and designs still expect `dadi.*` and `grandchild.*`. Then:
 
 ```bash
 python run.py

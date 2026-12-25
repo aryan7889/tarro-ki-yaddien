@@ -9,7 +9,16 @@ from unittest.mock import patch
 
 from server.test_app import host_with, join, phone  # first: it points the app at an empty folder
 
-from server import audio, live
+from server import audio, live, story
+
+
+def setUpModule():
+    """Sarvam hears one sentence and finds one point in it."""
+    for name, stand_in in {"transcriber": lambda *_: [{"text": "Papa", "start": 0.2, "end": 0.8}, {"text": "laughed.", "start": 0.8, "end": 1.4}],
+                           "story_model": lambda *_: ("Papa", [{"text": "Papa laughed", "first": 1, "last": 1}])}.items():
+        change = patch.object(story, name, stand_in)
+        change.start()
+        unittest.addModuleCleanup(change.stop)
 
 
 def sound(ending, *codec):
@@ -38,7 +47,7 @@ class Recordings(unittest.TestCase):
             client = join(links[name])
             save(client, cid, data).raise_for_status()
             recording = member(client, cid, name)["recording"]
-            self.assertEqual(recording["status"], "saved")
+            self.assertEqual(recording["status"], "ready")
             self.assertAlmostEqual(recording["duration_sec"], 2, delta=0.15)
             played = client.get(f"/api/recordings/{recording['id']}/audio", headers={"Range": "bytes=0-99"})
             self.assertEqual((played.status_code, played.headers["content-type"]), (206, "audio/mpeg"))

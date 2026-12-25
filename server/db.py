@@ -38,11 +38,22 @@ CREATE TABLE IF NOT EXISTS device_members (
   member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   opened_at REAL NOT NULL, PRIMARY KEY (device_id, member_id));
 
--- status: processing, saved or failed. A member's newest recording is the one that counts.
+-- status: processing, ready or failed; "saved" is a story kept before the app could find points. title names the
+-- story and comes with its points. A member's newest recording is the one that counts.
 CREATE TABLE IF NOT EXISTS recordings (
   id TEXT PRIMARY KEY, member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   original_path TEXT NOT NULL, playback_path TEXT, duration_sec REAL, language TEXT NOT NULL,
-  status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL);
+  status TEXT NOT NULL, error TEXT, created_at REAL NOT NULL, title TEXT NOT NULL DEFAULT '');
+
+-- What was said, and the key points. Times are seconds in the recording. clip_path is inside data/clips.
+CREATE TABLE IF NOT EXISTS sentences (
+  id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  number INTEGER NOT NULL, text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL,
+  UNIQUE (recording_id, number));
+CREATE TABLE IF NOT EXISTS points (
+  id TEXT PRIMARY KEY, recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL,
+  clip_path TEXT NOT NULL, UNIQUE (recording_id, position));
 
 -- added_by is a member. removed_at is set for a minute so that removing can be undone; then the photo is deleted.
 CREATE TABLE IF NOT EXISTS photos (
@@ -54,11 +65,13 @@ CREATE TABLE IF NOT EXISTS photos (
 
 def prepare():
     global _open
-    for name in ("avatars", "recordings", "photos"):
+    for name in ("avatars", "recordings", "photos", "clips"):
         (DATA / name).mkdir(parents=True, exist_ok=True)
     with connect() as con:
         con.execute("PRAGMA journal_mode = WAL")
         con.executescript(SCHEMA)
+        if "title" not in [c["name"] for c in con.execute("PRAGMA table_info(recordings)")]:  # made before step 4
+            con.execute("ALTER TABLE recordings ADD COLUMN title TEXT NOT NULL DEFAULT ''")
     if _open is None:
         # When the last connection closes, SQLite tidies up its log, which can take half a second after every save.
         # One connection that stays open prevents that.

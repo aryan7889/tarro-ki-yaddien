@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import config
 
+JOB_SECONDS = 3600  # a long story in a busy hour
 TRANSCRIPTS = config.OUTPUT / "transcripts"
 
 
@@ -17,15 +18,15 @@ def _fingerprint(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _run_job(client, speaker, audio, folder):
-    """One batch job per speaker, so two people's results can never be swapped."""
+def run_job(client, speaker, audio, folder, language=config.LANGUAGE):
+    """One batch job per speaker, so two people's results can never be swapped. Writes folder/raw.json."""
     job = client.speech_to_text_job.create_job(
-        model=config.STT_MODEL, mode="transcribe", language_code=config.LANGUAGE,
+        model=config.STT_MODEL, mode="transcribe", language_code=language,
         timestamp_granularity="word")
     print(f"{speaker}: job {job.job_id} created, uploading {audio.name}")
     job.upload_files(file_paths=[str(audio)])
     job.start()
-    status = job.wait_until_complete()
+    status = job.wait_until_complete(timeout=JOB_SECONDS)
     results = job.get_file_results()
     if status.job_state.lower() != "completed" or len(results["successful"]) != 1:
         raise RuntimeError(f"{speaker}: transcription failed: {status.job_state}, {results['failed']}")
@@ -46,7 +47,7 @@ def _get_words(speaker, audio, fresh):
     else:
         shutil.rmtree(folder, ignore_errors=True)
         folder.mkdir(parents=True)
-        _run_job(config.get_client(), speaker, audio, folder)
+        run_job(config.get_client(), speaker, audio, folder)
         mark_file.write_text(mark)
     raw = json.loads(raw_file.read_text(encoding="utf-8"))
     words = raw.get("words") or []
@@ -64,12 +65,16 @@ def get_transcripts(recordings, fresh=False):
         return {s: job.result() for s, job in jobs.items()}
 
 
+# Full stops of the scripts Sarvam writes: Latin, Devanagari and its relatives, Urdu, Meitei and Ol Chiki.
+SENTENCE_ENDS = ("।", "॥", "?", "!", ".", "…", "۔", "؟", "꯫", "᱾", "᱿")
+
+
 def is_timed(word):
     return word.get("start") is not None and word.get("end") is not None
 
 
 def ends_sentence(word):
-    return word["text"].endswith(("।", "?", "!", "."))
+    return word["text"].rstrip("\"'”’)").endswith(SENTENCE_ENDS)
 
 
 def numbered(words, first=0, last=None):

@@ -2,6 +2,7 @@
 import base64
 from html import escape
 
+import compare
 import config
 
 WHO = {"dadi": "Dadi", "grandchild": "Grandchild"}
@@ -97,7 +98,7 @@ def _final_card(items, transcripts):
 
 
 def write_report(transcripts, cards, items):
-    parts = [_person_card(s, cards[s], transcripts[s]) for s in config.SPEAKERS]
+    parts = [_person_card(s, cards[s], transcripts[s]) for s in compare.SPEAKERS]
     parts.append(_final_card(items, transcripts))
     target = config.OUTPUT / "report.html"
     target.write_text(PAGE.format(cards="\n".join(parts)), encoding="utf-8")

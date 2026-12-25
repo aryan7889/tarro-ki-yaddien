@@ -104,7 +104,7 @@ def person(client, speaker, words, points, objects):
         return a
 
     a = llm.ask(client, design_prompts.PORTRAIT_SYSTEM.format(quotes=prompts.QUOTES),
-                design_prompts.PORTRAIT_USER.format(name=prompts.NAMES[speaker],
+                design_prompts.PORTRAIT_USER.format(name=NAMES[speaker],
                                                     points="\n".join(f"{n}. {m}" for n, m in enumerate(moments, 1)),
                                                     lines="\n".join(f"{n}. {_said(words, *r)}" for n, r in enumerate(lines, 1))),
                 _portrait_schema(objects, len(lines), len(moments)), validate, rescue=rescue)

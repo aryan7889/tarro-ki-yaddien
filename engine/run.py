@@ -16,7 +16,7 @@ import transcribe
 
 
 def step_setup(args):
-    """Check the tools, the key and the two recordings before spending credits."""
+    """Check the tools, the key and the recordings before spending credits."""
     config.require_ffmpeg()
     print("FFmpeg: found")
     config.get_client()
@@ -25,13 +25,11 @@ def step_setup(args):
     lengths = {s: config.audio_seconds(p) for s, p in recordings.items()}
     for speaker, path in recordings.items():
         print(f"{speaker}: {path.name}, {lengths[speaker]:.1f} seconds")
-    if lengths["dadi"] <= config.MIN_DADI_SECONDS:
-        sys.exit("Dadi's recording must be longer than 30 seconds. Please record it again, slowly.")
     print("Setup OK")
 
 
 def step_transcribe(args):
-    """Step A: words with times for both speakers."""
+    """Step A: words with times for every speaker."""
     recordings = config.find_recordings()
     transcripts = transcribe.get_transcripts(recordings, fresh=args.fresh)
     for speaker, words in transcripts.items():
@@ -44,7 +42,7 @@ def step_transcribe(args):
 
 
 def step_postcards(args):
-    """Step B: two postcards, always newly written from the saved transcripts."""
+    """Step B: one postcard per person, always newly written from the saved transcripts."""
     transcripts = transcribe.get_transcripts(config.find_recordings(), fresh=args.fresh)
     cards = postcards.make_postcards(config.get_client(), transcripts)
     (config.OUTPUT / "postcards.json").write_text(
@@ -139,5 +137,5 @@ if __name__ == "__main__":
             step_compare(args)
             step_report(args)
             step_design(args)
-    except (transcribe.TooShort, llm.NoAnswer) as error:
+    except (transcribe.TooShort, llm.NoAnswer, config.MissingKey) as error:
         sys.exit(str(error))

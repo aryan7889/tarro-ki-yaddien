@@ -19,7 +19,7 @@ export const NOTICE = (type: ConversationType) =>
     : 'Each person hears only the part meant for them.';
 
 export const memberStatus = (m: Member) =>
-  !m.joined ? 'Not joined yet' : { not_recorded: 'Not recorded', recording: 'Recording', processing: 'Processing', saved: 'Story saved', failed: 'Failed' }[m.status];
+  !m.joined ? 'Not joined yet' : { not_recorded: 'Not recorded', recording: 'Recording', processing: 'Processing', ready: 'Story ready', saved: 'Story saved', failed: 'Failed' }[m.status];
 
 const STATUS: Record<string, string> = { recording: 'Recording', processing: 'Processing', ready: 'Ready' };
 export const conversationStatus = (c: Conversation) => (c.type === 'memory' ? STATUS[c.status] ?? c.status : typeLabel(c.type));

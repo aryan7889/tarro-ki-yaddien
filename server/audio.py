@@ -1,5 +1,6 @@
 """Keeps recordings. The original is stored unchanged; an MP3 is made for playback, because phones record in
 different formats and not every phone can play every format."""
+import re
 import shutil
 import subprocess
 import time
@@ -41,10 +42,21 @@ def store(upload):
     return name
 
 
+def _delete(path):
+    """Windows refuses while someone is still listening or FFmpeg is reading, so wait a moment."""
+    for _ in range(20):
+        try:
+            return path.unlink(missing_ok=True)
+        except PermissionError:
+            time.sleep(0.1)
+    print("a deleted recording's file is still in use")
+
+
 def remove(row):
     for name in (row["original_path"], row["playback_path"]):
         if name:
-            (folder() / name).unlink(missing_ok=True)
+            _delete(folder() / name)
+    shutil.rmtree(db.DATA / "clips" / row["id"], ignore_errors=True)
 
 
 def seconds(path):
@@ -53,17 +65,29 @@ def seconds(path):
     return float(result.stdout.strip())
 
 
-def make_playable(original):
-    """Returns (MP3 name, length in seconds)."""
+# aresample fills places where a phone sent no sound, so every later moment keeps its time. Everything made from a
+# recording goes through it, so the transcript, the playback and the clips share one clock.
+EVEN = "aresample=async=1:first_pts=0"
+
+
+def reading(original):
+    """FFmpeg's arguments to read a stored original."""
     source = folder() / original
     with source.open("rb") as file:
         reader, _ = kind_of(file.read(16))
+    return ["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", reader, "-i", str(source)]
+
+
+def run(command):
+    return subprocess.run(command, capture_output=True, check=True, timeout=1800)
+
+
+def make_playable(original):
+    """Returns (MP3 name, length in seconds)."""
     target = folder() / f"{uuid.uuid4().hex}.mp3"
-    # aresample fills places where a phone sent no sound, so every later moment keeps its time.
     try:
-        subprocess.run(["ffmpeg", "-y", "-v", "error", "-nostdin", "-f", reader, "-i", str(source), "-map", "0:a:0", "-ac", "1",
-                        "-map_metadata", "-1", "-af", "aresample=async=1:first_pts=0", "-c:a", "libmp3lame", "-q:a", "4", str(target)],
-                       capture_output=True, check=True, timeout=600)
+        run([*reading(original), "-map", "0:a:0", "-ac", "1", "-map_metadata", "-1", "-af", EVEN,
+             "-c:a", "libmp3lame", "-q:a", "4", str(target)])
         length = seconds(target)
         if length < 0.5:
             raise ValueError("empty recording")
@@ -73,38 +97,25 @@ def make_playable(original):
         raise
 
 
-def process(recording_id):
-    """The background job for one recording. A new recording replaces the old one only after this worked."""
-    with db.connect() as con:
-        row = con.execute("SELECT * FROM recordings WHERE id = ?", (recording_id,)).fetchone()
-    if not row:
-        return
-    try:
-        playback, length = make_playable(row["original_path"])
-    except Exception as error:
-        print(f"recording {recording_id} failed: {type(error).__name__}")
-        with db.connect() as con:
-            con.execute("UPDATE recordings SET status = 'failed', error = ? WHERE id = ?",
-                        ("We could not read this recording.", recording_id))
-        return
-    with db.connect() as con:
-        done = con.execute("UPDATE recordings SET status = 'saved', error = NULL, playback_path = ?, duration_sec = ? WHERE id = ?",
-                           (playback, length, recording_id)).rowcount
-        old = con.execute("SELECT * FROM recordings WHERE member_id = ? AND created_at < ?",
-                          (row["member_id"], row["created_at"])).fetchall() if done else []
-        con.executemany("DELETE FROM recordings WHERE id = ?", [(o["id"],) for o in old])
-    if not done:  # deleted meanwhile
-        (folder() / playback).unlink(missing_ok=True)
-    for o in old:
-        remove(o)
+def make_transcribable(original, target):
+    """A small lossless mono file for Sarvam. Returns the loudest moment in dB."""
+    run([*reading(original), "-map", "0:a:0", "-map_metadata", "-1", "-af", EVEN, "-ac", "1", "-ar", "16000",
+         "-c:a", "flac", str(target)])
+    heard = subprocess.run(["ffmpeg", "-v", "info", "-nostats", "-nostdin", "-i", str(target), "-af", "volumedetect",
+                            "-f", "null", "-"], capture_output=True, text=True, timeout=600)
+    loudest = re.search(r"max_volume: (-?[\d.]+) dB", heard.stderr)
+    return float(loudest[1]) if loudest else -100.0
 
 
-def resume_unfinished():
-    """Recordings that were being processed when the server stopped."""
-    with db.connect() as con:
-        ids = [r["id"] for r in con.execute("SELECT id FROM recordings WHERE status = 'processing'")]
-    for recording_id in ids:
-        process(recording_id)
+def cut_clips(original, times, targets):
+    """One MP3 per (start, end), straight from the original. All are cut in one reading, so long stories stay quick."""
+    for i in range(0, len(times), 40):
+        some = times[i:i + 40]
+        graph = f"[0:a:0]{EVEN},asplit={len(some)}" + "".join(f"[a{n}]" for n in range(len(some)))
+        graph += "".join(f";[a{n}]atrim={start:.3f}:{end:.3f},asetpts=PTS-STARTPTS[c{n}]" for n, (start, end) in enumerate(some))
+        outputs = [part for n, target in enumerate(targets[i:i + 40]) for part in
+                   ("-map", f"[c{n}]", "-ac", "1", "-map_metadata", "-1", "-c:a", "libmp3lame", "-q:a", "2", str(target))]
+        run([*reading(original), "-filter_complex", graph, *outputs])
 
 
 def add(con, member_id, original, language):

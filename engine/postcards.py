@@ -83,7 +83,7 @@ def keep_good_points(answer, words, low, high, first, last):
 
 def _ask_points(client, speaker, words, count, low, high, first, last):
     system = prompts.POSTCARD_SYSTEM.format(count=count, quotes=prompts.QUOTES)
-    user = prompts.POSTCARD_USER.format(name=prompts.NAMES[speaker],
+    user = prompts.POSTCARD_USER.format(name=speaker.title(),
                                         transcript=transcribe.numbered(words, first, last))
     limits = (words, low, high, first, last)
     return llm.ask(client, system, user, schema(low, high), lambda answer: check_points(answer, *limits),
