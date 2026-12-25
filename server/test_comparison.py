@@ -7,6 +7,7 @@ from server.test_recordings import member, save, sound
 
 import llm
 import moments
+import prompts
 from server import comparison, story
 
 # The train example of docs/spec.pdf
@@ -100,6 +101,15 @@ class Comparison(unittest.TestCase):
             self.clients[name].delete(f"/api/recordings/{member(self.host, self.cid, name)['recording']['id']}")
         self.assertEqual((self.status(), self.missed("Aarav")["included"]), ("none", False))
 
+    def test_an_older_comparison_is_made_again_once(self):
+        self.tell(*self.told)
+        with comparison.db.connect() as con:
+            con.execute("UPDATE comparisons SET method = 1 WHERE conversation_id = ?", (self.cid,))
+        comparison.resume_unfinished()
+        self.assertEqual((self.calls, self.status()), (2, "ready"))
+        comparison.resume_unfinished()
+        self.assertEqual(self.calls, 2)
+
     def test_a_summary_never_repeats_a_deleted_story(self):
         self.compare = lambda points: [{"summary": "Papa's secret", "points": [p["id"] for p in points], "mentioned": [],
                                         "differences": [{"points": ["p1", "p4"], "note": "Papa's secret note"}]}]
@@ -134,11 +144,39 @@ class Moments(unittest.TestCase):
         self.assertEqual([(m["summary"], m["points"]) for m in found], [("Stop", ["p1", "p3"]), ("Tea", ["p2"]), ("I slept", ["p4"])])
         self.assertEqual(found[0]["differences"], [{"points": ["p1", "p3"], "note": "Dadi and Papa tell this differently."}])
 
-    def test_two_of_three_readings_must_agree(self):
-        def reading(*groups):
-            return [{"summary": "+".join(g), "points": list(g), "differences": [{"points": list(g), "note": "n"}] if len(g) > 1 else []} for g in groups]
-        found = moments.agree([reading(["p1", "p3"], ["p2"], ["p4"]), reading(["p1", "p3"], ["p2", "p4"]), reading(["p1"], ["p2"], ["p3"], ["p4"])], self.points)
-        self.assertEqual([(m["points"], len(m["differences"])) for m in found], [(["p1", "p3"], 1), (["p2"], 0), (["p4"], 0)])
+    def reading(self, *groups):
+        return [{"summary": "+".join(g), "points": list(g), "differences": [{"points": list(g), "note": "n"}] if len(g) > 1 else []} for g in groups]
+
+    def test_only_a_checked_match_joins_two_points(self):
+        readings = [self.reading(["p1", "p3"], ["p2", "p4"]), self.reading(["p1", "p3"], ["p2"], ["p4"])]
+        self.assertEqual(moments.matches(readings, self.points), [("p1", "p3"), ("p2", "p4")])
+        for answer, differences in (("two versions", 1), ("same", 0)):
+            found = moments.agree(readings, self.points, {("p1", "p3"): answer})
+            self.assertEqual([(m["points"], len(m["differences"])) for m in found], [(["p1", "p3"], differences), (["p2"], 0), (["p4"], 0)])
+
+    def test_two_points_of_one_person_never_become_one(self):
+        # All of one person's lines about gaming in one moment were once hidden because one of them named a town.
+        self.assertEqual(moments.matches([self.reading(["p1", "p2"], ["p3"], ["p4"])], self.points), [])
+        found = moments.agree([self.reading(["p1", "p2", "p3"], ["p4"])], self.points, {("p1", "p3"): "same", ("p2", "p3"): "same"})
+        self.assertEqual([(m["points"], m["mentioned"]) for m in found], [(["p1", "p3"], []), (["p2"], ["Papa"]), (["p4"], [])])
+
+    def test_nothing_is_hidden_without_a_checked_match(self):
+        def ask(client, system, user, schema, validate):
+            keys = schema["required"]
+            if system == prompts.MOMENTS_SYSTEM:
+                return {"moments": [{"point_ids": ["p1", "p2", "p3", "p4"], "summary": "All", "differences": [{"point_ids": ["p1", "p4"], "note": "n"}]}]}
+            if system == prompts.SECOND_LOOK_SYSTEM:  # claims to find everything
+                return {k: {"point": schema["properties"][k]["properties"]["point"]["enum"][1], "answer": "known"} for k in keys}
+            return {k: {"answer": self.answer} for k in keys}
+        speakers = {p["id"]: p["person"] for p in self.points}
+        with patch.object(llm, "ask", ask):
+            self.answer = "different"
+            found = moments.group(None, self.points)
+            self.assertEqual([len(moments.missed_by(who, found, speakers)[0]) for who in ("Dadi", "Papa", "Priya")], [2, 3, 3])
+            self.assertEqual([m["differences"] for m in found], [[]] * 4)
+            self.answer = "same"
+            found = moments.group(None, self.points)
+            self.assertEqual([len(moments.missed_by(who, found, speakers)[0]) for who in ("Dadi", "Papa", "Priya")], [0, 0, 0])
 
     def test_opposite_versions_become_one_moment_told_differently(self):
         found = [{"summary": t, "points": [i], "differences": [], "mentioned": []} for t, i in (("Rain", "p1"), ("Tea", "p2"), ("Clear", "p3"))]

@@ -213,7 +213,9 @@ fieldset + .form-fields { margin-top: 36px; }
 .missed-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; color: var(--ink-2); }
 .missed-list { display: grid; gap: 32px; margin: 24px 0 0; padding: 0; list-style: none; }
 .missed-list h3 { font: var(--w-title) var(--title-4)/1.35 var(--display); overflow-wrap: anywhere; }
-.missed-voices { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
+.missed h2 + p { margin-top: 12px; color: var(--ink-2); }
+.missed-list h3 + .missed-voices { margin-top: 14px; }
+.missed-voices { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .missed-voices li { display: flex; align-items: start; gap: 14px; }
 .missed-voices p { overflow-wrap: anywhere; }
 .missed-who { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; font-size: var(--size-note); color: var(--ink-2); }

@@ -12,6 +12,7 @@ import moments
 from server import db
 
 WAITS = (0, 5, 20)  # seconds before each try
+METHOD = 2  # raise it when comparing gets better: older comparisons are then made again, once, when the server starts
 
 _locks = defaultdict(threading.Lock)  # one conversation is compared once at a time; others do not wait for it
 
@@ -56,8 +57,8 @@ def begin(con, conversation_id):
     """A new version, unless one is already waiting to start."""
     newest = _latest(con, conversation_id)
     if not newest or newest["status"] != "comparing":
-        con.execute("INSERT INTO comparisons VALUES (?,?,?,'comparing',?)",
-                    (uuid.uuid4().hex, conversation_id, newest["version"] + 1 if newest else 1, time.time()))
+        con.execute("INSERT INTO comparisons VALUES (?,?,?,'comparing',?,?)",
+                    (uuid.uuid4().hex, conversation_id, newest["version"] + 1 if newest else 1, time.time(), METHOD))
 
 
 def when_everyone_is_ready(conversation_id):
@@ -118,8 +119,11 @@ def _save(con, comparison_id, found, keys):
 
 
 def resume_unfinished():
-    """Comparisons the server stopped in the middle of, and conversations that were complete before there were any."""
+    """Comparisons the server stopped in the middle of or made with an older method, and conversations that were complete
+    before there were any."""
     with db.connect() as con:
+        for r in con.execute("SELECT conversation_id FROM comparisons GROUP BY conversation_id HAVING max(method) < ?", (METHOD,)).fetchall():
+            begin(con, r["conversation_id"])  # the old one stays on the screen until the new one is ready
         half = [r["conversation_id"] for r in con.execute("SELECT DISTINCT conversation_id FROM comparisons WHERE status = 'comparing'")]
         none = [r["id"] for r in con.execute("SELECT id FROM conversations WHERE id NOT IN (SELECT conversation_id FROM comparisons)")]
     for conversation_id in half:

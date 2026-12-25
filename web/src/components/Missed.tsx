@@ -57,11 +57,16 @@ export function Missed({ room, member }: { room: Conversation; member: Member })
       {found?.included && (
         <>
           {found.missed.length ? (
-            <ol className="missed-list">{found.missed.map((m) => <li key={m.id}><h3 dir="auto">{m.summary}</h3>{said(m.points)}</li>)}</ol>
-          ) : <p>{mine ? 'You' : name} remembered everything the others shared.</p>}
+            <>
+              <p>Others told this. {mine ? 'You' : name} did not.</p>
+              {/* One voice says it all. A heading would only repeat it. */}
+              <ol className="missed-list">{found.missed.map((m) => <li key={m.id}>{m.points.length > 1 && <h3 dir="auto">{m.summary}</h3>}{said(m.points)}</li>)}</ol>
+            </>
+          ) : <p>We found nothing that others told and {mine ? 'you' : name} did not.</p>}
           {found.different.length > 0 && (
             <>
               <h2>Told differently</h2>
+              <p>{mine ? 'You' : name} and someone else tell this in two ways.</p>
               <ol className="missed-list">{found.different.map((d) => <li key={d.id}><h3 dir="auto">{d.note}</h3>{said(d.points)}</li>)}</ol>
             </>
           )}

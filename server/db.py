@@ -60,10 +60,12 @@ CREATE TABLE IF NOT EXISTS points (
 -- replaces the last good one only when it is ready. status: comparing, ready or failed. told counts a moment's points
 -- when it was made: if one is gone, its summary and notes may repeat a deleted story and are no longer shown.
 -- mentions are people who touched on a moment in passing, so they did not miss it.
+-- method is the way of comparing that made it (METHOD in comparison.py).
 -- Who missed what is never stored. It is worked out when someone looks.
 CREATE TABLE IF NOT EXISTS comparisons (
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
-  version INTEGER NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL, UNIQUE (conversation_id, version));
+  version INTEGER NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL, method INTEGER NOT NULL DEFAULT 1,
+  UNIQUE (conversation_id, version));
 CREATE TABLE IF NOT EXISTS moments (
   id TEXT PRIMARY KEY, comparison_id TEXT NOT NULL REFERENCES comparisons(id) ON DELETE CASCADE,
   summary TEXT NOT NULL, position INTEGER NOT NULL, told INTEGER NOT NULL);
@@ -112,6 +114,8 @@ def prepare():
                            ("edited", "INTEGER NOT NULL DEFAULT 0")):  # a database made before steps 4 and 5
             if name not in there:
                 con.execute(f"ALTER TABLE recordings ADD COLUMN {name} {kind}")
+        if "method" not in {c["name"] for c in con.execute("PRAGMA table_info(comparisons)")}:
+            con.execute("ALTER TABLE comparisons ADD COLUMN method INTEGER NOT NULL DEFAULT 1")
     if _open is None:
         # When the last connection closes, SQLite tidies up its log, which can take half a second after every save.
         # One connection that stays open prevents that.

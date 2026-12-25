@@ -62,8 +62,10 @@ The full spec is `docs/spec.pdf`.
   `engine/scrapbook.py` only sorts points into pages by ID, once per story (`server/scrapbook.py`, table `scrapbooks`); `pages.ts`
   decides in plain code what fits on a page, so nothing scrolls or is cut off. A wide screen shows an open book with a fold, a
   phone one tall sheet. Doodles, scraps and tape are only decoration; stickers show only things the point names.
-- Comparison: the AI only groups points into moments (`engine/moments.py`: three readings, two must agree, then a second
-  look for passing mentions). `server/comparison.py` works out who missed what in plain code each time someone looks. A
+- Comparison: the AI only groups points into moments (`engine/moments.py`). Three readings and a search for passing mentions
+  suggest matches; every match is then checked in two ways, and only a checked one may join points or hide a missed one. Two
+  points of one person are never joined. After changing a prompt or rule there, run `engine/check_moments.py` (made-up stories
+  with known answers, real Sarvam credits) and raise `METHOD` in `server/comparison.py`, which makes old comparisons again. `server/comparison.py` works out who missed what in plain code each time someone looks. A
   wrong "you missed this" is worse than a hidden one, so keep it careful.
 - The OpenUI packages are pinned and were installed with `--ignore-scripts` and `OPENUI_TELEMETRY_DISABLED=1`. Do the same again.
 - The Sarvam key is in `.env` in the project folder (`engine/.env` also works), on the server. Never send it to the browser or commit it.

@@ -9,7 +9,10 @@ import llm
 import prompts
 
 READINGS = 3
-MENTIONS = 2  # so many of the three looks must see a mention before a "you missed this" is held back
+LOOKS = 2   # searches through a person's own points before they are told that they missed something
+# Every match is checked in two ways, twice each. Each way makes its own mistakes, so both must find it at least once.
+WAYS = ((prompts.SAME_THING_SYSTEM, ("first", "second")), (prompts.ANSWERS_IT_SYSTEM, ("question", "words")))  # (instructions, notes)
+PAIRS = 5   # pairs in one check
 
 # A family should never read that someone was wrong.
 BLAMING = re.compile(r"\b(wrong\w*|incorrect\w*|mistake\w*|mistook|lying|liar|false\w*|untrue|forg[eo]t\w*|misremember\w*|"
@@ -84,20 +87,60 @@ def group(client, points):
     readings = [t.result() for t in tries if not t.exception()]
     if len(readings) < 2:  # one answer alone is not enough to tell a family what they missed
         raise next(t.exception() for t in tries if t.exception())
-    moments = agree(readings, points)
+    moments = agree(readings, points, _check(client, matches(readings, points), points))
     _second_look(client, moments, points)
     return moments
 
 
-def agree(readings, points):
-    """Keeps what at least two readings say. Single answers waver, and a wrong "you missed this" hurts."""
-    votes, against = Counter(), {}
-    for reading in readings:
-        for m in reading:
-            votes.update(combinations(sorted(m["points"]), 2))
+def matches(readings, points):
+    """Points of two people that any reading put together, the ones most readings agree on first."""
+    speakers, order = {p["id"]: p["person"] for p in points}, {p["id"]: n for n, p in enumerate(points)}
+    votes = Counter((a, b) for reading in readings for m in reading
+                    for a, b in combinations(sorted(m["points"], key=order.get), 2) if speakers[a] != speakers[b])
+    return [pair for pair, _ in votes.most_common()]
+
+
+def _check(client, pairs, points):
+    """{(told, own): "same" or "two versions"} for the pairs that really tell the same thing. The AI must write down what
+    the lines say before it answers. Without this, "I live in Pune" was once taken for "I will play games in Pune"."""
+    by_id = {p["id"]: p for p in points}
+    text = {"type": "string"}
+
+    def ask(some, system, notes):
+        fields = {**{n: text for n in notes}, "answer": {"type": "string", "enum": ["same", "two versions", "different"]}}
+        one = {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
+        keys = {f"c{n}": pair for n, pair in enumerate(some, 1)}
+        schema = {"type": "object", "additionalProperties": False, "required": list(keys), "properties": {k: one for k in keys}}
+        user = "\n\n".join(f"{k}\nfirst, {by_id[a]['name']}: {by_id[a]['text']}\nsecond, {by_id[b]['name']}: {by_id[b]['text']}"
+                           for k, (a, b) in keys.items())
+        answer = llm.ask(client, system, user, schema, lambda _: None)
+        return [(keys[k], system, a["answer"]) for k, a in answer.items()]
+    with ThreadPoolExecutor(6) as pool:
+        jobs = [pool.submit(ask, pairs[n:n + PAIRS], *way) for n in range(0, len(pairs), PAIRS) for way in WAYS for _ in range(2)]
+    answers = {}  # {pair: {way: its answers}}
+    for job in jobs:
+        for pair, way, answer in job.result():
+            answers.setdefault(pair, {}).setdefault(way, set()).add(answer)
+    found = {}
+    for pair, ways in answers.items():
+        if all("two versions" in a for a in ways.values()):
+            found[pair] = "two versions"
+        elif all(a - {"different"} for a in ways.values()):
+            found[pair] = "same"
+    return found
+
+
+def agree(readings, points, checked):
+    """Joins the points whose match was checked. The words and notes come from the readings. Two points of one person are never
+    joined: someone else telling one of them would hide the other. A line that tells of two moments belongs to one and is a
+    mention of the other."""
+    against, mentions = {}, []
+    speakers = {p["id"]: p["person"] for p in points}
     moment_of = {p["id"]: {p["id"]} for p in points}
-    for (a, b), n in votes.items():
-        if n >= 2 and moment_of[a] is not moment_of[b]:
+    for a, b in checked:
+        if {speakers[i] for i in moment_of[a]} & {speakers[i] for i in moment_of[b]}:
+            mentions.append((a, b))  # or they are in one moment already, and then this changes nothing
+        else:
             joined = moment_of[a] | moment_of[b]
             for i in joined:
                 moment_of[i] = joined
@@ -111,12 +154,17 @@ def agree(readings, points):
         best = max((m for r in readings for m in r), key=lambda m: len(ids & set(m["points"])) / len(ids | set(m["points"])))
         found.append({"summary": best["summary"], "mentioned": [], "points": sorted(ids, key=order.get), "differences": [
             {"points": sorted(sides, key=order.get), "note": notes[0]} for sides, notes in against.items()
-            if len(notes) >= 2 and sides <= ids]})
+            if sides <= ids and any(answer == "two versions" and set(pair) <= sides for pair, answer in checked.items())]})
+    home = {i: m for m in found for i in m["points"]}
+    for told, own in mentions:
+        if speakers[own] not in home[told]["mentioned"]:
+            home[told]["mentioned"].append(speakers[own])
+    _join_versions(found, [(home[a], b) for (a, b), answer in checked.items() if answer == "two versions"], points)
     return _in_order(found, points)
 
 
 def _second_look(client, moments, points):
-    """Before anyone is told that they missed something, their own points are searched for it, three times. One point can
+    """Before anyone is told that they missed something, their own points are searched for it, and what is found is checked. One point can
     mention two moments: "we were on the roof when the power went out". A mention is not shown as that person's version.
     Two versions that the grouping kept apart, such as rain and a clear sky, become one moment told differently."""
     speakers = {p["id"]: p["person"] for p in points}
@@ -126,7 +174,7 @@ def _second_look(client, moments, points):
         mine = [p for p in points if p["person"] == person]
         asked = {f"e{n}": m for n, m in enumerate(missed_by(person, moments, speakers)[0], 1)}
         if not asked:
-            return Counter()
+            return []
         fields = {"point": {"type": "string", "enum": ["none", *(p["id"] for p in mine)]}, "answer": {"type": "string", "enum": ["known", "another version", "not mentioned"]}}
         one = {"type": "object", "additionalProperties": False, "required": list(fields), "properties": fields}
         schema = {"type": "object", "additionalProperties": False, "required": list(asked), "properties": {k: one for k in asked}}
@@ -134,23 +182,19 @@ def _second_look(client, moments, points):
         user = prompts.SECOND_LOOK_USER.format(name=mine[0]["name"], points="\n".join(f"{p['id']}: {p['text']}" for p in mine),
                                                moments="\n".join(f"{k}: {others[k]}" for k in asked))
         answer = llm.ask(client, prompts.SECOND_LOOK_SYSTEM, user, schema, lambda _: None)
-        found = Counter()
-        for k, a in answer.items():
-            if a["point"] != "none" and a["answer"] != "not mentioned":  # no answer without one of their own points
-                found[moments.index(asked[k]), a["answer"], a["point"]] += 1
-        return found
+        # No answer without one of their own points. Every point of the moment is a pair with it.
+        return [(told, a["point"]) for k, a in answer.items() if a["point"] != "none" and a["answer"] != "not mentioned"
+                for told in asked[k]["points"]]
     with ThreadPoolExecutor(6) as pool:
-        looks = {person: [pool.submit(look, person) for _ in range(READINGS)] for person in people}
+        looks = [pool.submit(look, person) for person in people for _ in range(LOOKS)]
+    checked = _check(client, list(dict.fromkeys(pair for t in looks for pair in t.result())), points)
     versions = []  # [(moment, the point that tells it another way)]
-    for person, tries in looks.items():
-        votes = sum((t.result() for t in tries), Counter())
-        for n, moment in enumerate(moments):
-            known = sum(v for (m, answer, _), v in votes.items() if m == n)
-            if known >= MENTIONS:
-                moment["mentioned"].append(person)
-            other = [(v, source) for (m, answer, source), v in votes.items() if m == n and answer == "another version"]
-            if other and max(other)[0] == READINGS:  # "told differently" is a strong claim, so all must agree
-                versions.append((moment, max(other)[1]))
+    for (told, own), answer in checked.items():
+        moment = next(m for m in moments if told in m["points"])
+        if speakers[own] not in moment["mentioned"]:
+            moment["mentioned"].append(speakers[own])
+        if answer == "two versions":
+            versions.append((moment, own))
     _join_versions(moments, versions, points)
 
 
