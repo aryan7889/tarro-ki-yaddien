@@ -12,7 +12,7 @@ import config
 import points
 import transcribe
 
-from server import audio, cards, db
+from server import audio, cards, comparison, db
 
 LONGEST = 2 * 3600   # Sarvam's limit for one file
 SILENCE = -50        # dB; not even whispering is quieter than this
@@ -139,7 +139,7 @@ def _finish(row, title, found):
 
 def process(recording_id):
     with db.connect() as con:
-        row = con.execute("""SELECT r.*, p.name FROM recordings r JOIN members m ON m.id = r.member_id
+        row = con.execute("""SELECT r.*, p.name, m.conversation_id FROM recordings r JOIN members m ON m.id = r.member_id
                              JOIN people p ON p.id = m.person_id WHERE r.id = ?""", (recording_id,)).fetchone()
     if not row:
         return
@@ -165,6 +165,7 @@ def process(recording_id):
         audio.remove(row)
     else:
         cards.design(recording_id)  # the words and voices are saved, so a design problem can block nothing
+        comparison.when_everyone_is_ready(row["conversation_id"])
 
 
 def resume_unfinished():
@@ -174,3 +175,4 @@ def resume_unfinished():
     for recording_id in ids:
         process(recording_id)
     cards.resume_unfinished()
+    comparison.resume_unfinished()

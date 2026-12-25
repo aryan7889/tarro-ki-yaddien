@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 're
 import { api, messageOf, type Conversation, type Postcard } from '../api';
 import { asParticipant } from '../pages/people';
 import { CardRenderer } from '../postcard-library/CardRenderer';
+import { Missed } from './Missed';
 import { Portrait } from './Portrait';
 import { StoryWords } from './StoryWords';
 
@@ -73,6 +74,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
           {problem && <p role="alert">{problem}</p>}
         </div>
       </div>
+      {cards.length > 1 && <Missed key={`missed-${card.member_id}`} room={room} member={member} />}
       {own && <StoryWords key={card.recording_id} recordingId={card.recording_id} onChanged={onChanged} />}
     </section>
   );

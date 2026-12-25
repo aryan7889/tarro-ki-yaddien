@@ -56,6 +56,27 @@ CREATE TABLE IF NOT EXISTS points (
   position INTEGER NOT NULL, text TEXT NOT NULL, start_sec REAL NOT NULL, end_sec REAL NOT NULL,
   clip_path TEXT NOT NULL, UNIQUE (recording_id, position));
 
+-- The moments of a whole conversation: which points tell of the same one, and where versions differ. A newer version
+-- replaces the last good one only when it is ready. status: comparing, ready or failed. told counts a moment's points
+-- when it was made: if one is gone, its summary and notes may repeat a deleted story and are no longer shown.
+-- mentions are people who touched on a moment in passing, so they did not miss it.
+-- Who missed what is never stored. It is worked out when someone looks.
+CREATE TABLE IF NOT EXISTS comparisons (
+  id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
+  version INTEGER NOT NULL, status TEXT NOT NULL, created_at REAL NOT NULL, UNIQUE (conversation_id, version));
+CREATE TABLE IF NOT EXISTS moments (
+  id TEXT PRIMARY KEY, comparison_id TEXT NOT NULL REFERENCES comparisons(id) ON DELETE CASCADE,
+  summary TEXT NOT NULL, position INTEGER NOT NULL, told INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS moment_points (
+  moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+  point_id TEXT NOT NULL REFERENCES points(id) ON DELETE CASCADE, PRIMARY KEY (moment_id, point_id));
+CREATE TABLE IF NOT EXISTS moment_mentions (
+  moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+  recording_id TEXT NOT NULL REFERENCES recordings(id) ON DELETE CASCADE, PRIMARY KEY (moment_id, recording_id));
+CREATE TABLE IF NOT EXISTS differences (
+  id TEXT PRIMARY KEY, moment_id TEXT NOT NULL REFERENCES moments(id) ON DELETE CASCADE,
+  note TEXT NOT NULL, point_ids TEXT NOT NULL);
+
 -- How a card looks. The words and voices never depend on it. source_id is the recording behind a personal card.
 -- status: designing, ready, or simple when no design could be made. layout and colours keep the next cards different.
 CREATE TABLE IF NOT EXISTS card_designs (

@@ -207,6 +207,18 @@ fieldset + .form-fields { margin-top: 36px; }
 .card-tab-face { width: 42px; height: 42px; border-radius: 50%; overflow: hidden; }
 .card-tab-face .portrait { display: block; width: 100%; height: 100%; object-fit: cover; }
 .card-below { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; margin-top: 22px; font-size: var(--size-small); color: var(--ink-2); }
+/* The colours of its play buttons come from a postcard colour set. Build step 7 turns this list into cards. */
+.missed { max-width: 720px; margin: 56px auto 0; }
+.missed h2:not(:first-child) { margin-top: 44px; }
+.missed-state { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; color: var(--ink-2); }
+.missed-list { display: grid; gap: 32px; margin: 24px 0 0; padding: 0; list-style: none; }
+.missed-list h3 { font: var(--w-title) var(--title-4)/1.35 var(--display); overflow-wrap: anywhere; }
+.missed-voices { display: grid; gap: 16px; margin: 14px 0 0; padding: 0; list-style: none; }
+.missed-voices li { display: flex; align-items: start; gap: 14px; }
+.missed-voices p { overflow-wrap: anywhere; }
+.missed-who { display: inline-flex; align-items: center; gap: 7px; margin-top: 4px; font-size: var(--size-note); color: var(--ink-2); }
+.missed-who > span { width: 22px; height: 22px; border-radius: 50%; overflow: hidden; }
+.missed-who .portrait { display: block; width: 100%; height: 100%; object-fit: cover; }
 .words { max-width: 720px; margin: 28px auto 0; color: var(--ink-2); }
 .words summary { min-height: 44px; padding: 10px 0; cursor: pointer; }
 .words ol { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--line); }

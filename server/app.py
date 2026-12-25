@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, cards, db, live, photos, story
+from server import audio, cards, comparison, db, live, photos, story
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -264,8 +264,10 @@ def conversation_json(con, device, c):
            LEFT JOIN recordings r ON r.id = (
              SELECT id FROM recordings WHERE member_id = m.id ORDER BY created_at DESC LIMIT 1)
            WHERE m.conversation_id = ? ORDER BY m.rowid""", (c["id"],)).fetchall()
+    compared = comparison.status(con, c["id"])
     return {
-        "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"], "status": c["status"],
+        "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"],
+        "status": {"comparing": "processing", "ready": "ready"}.get(compared, c["status"]), "comparison": compared,
         "created_at": c["created_at"], "me": c["me"], "is_host": is_host(con, device, c),
         "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
                      "status": "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
@@ -432,7 +434,7 @@ def retry_recording(recording_id: str, jobs: BackgroundTasks, device: Device):
 
 
 @app.delete("/api/recordings/{recording_id}")
-def delete_recording(recording_id: str, device: Device):
+def delete_recording(recording_id: str, jobs: BackgroundTasks, device: Device):
     """Deletes this person's story completely, with any older version still waiting to be replaced."""
     with db.connect() as con:
         row = recording_for(con, device, recording_id, own=True)
@@ -440,6 +442,7 @@ def delete_recording(recording_id: str, device: Device):
         con.execute("DELETE FROM recordings WHERE member_id = ?", (row["member_id"],))
     for r in rows:
         audio.remove(r)
+    jobs.add_task(comparison.when_everyone_is_ready, row["conversation_id"])
     return {"deleted": True}
 
 
@@ -514,6 +517,31 @@ def remake(design_id: str, jobs: BackgroundTasks, device: Device):
             raise HTTPException(409, "This card cannot get a new design right now.")
     jobs.add_task(cards.remake, design_id)
     return {"id": design_id}
+
+
+# ---------- the comparison of a memory conversation ----------
+
+@app.post("/api/conversations/{conversation_id}/compare")
+def compare_now(conversation_id: str, jobs: BackgroundTasks, device: Device):
+    """The host does not have to wait for someone who may never record."""
+    with db.connect() as con:
+        as_storyteller(con, device, conversation_id)
+        as_host(con, device, conversation_id)
+        if len(comparison.stories(con, conversation_id)) < 2:
+            raise HTTPException(409, "A comparison needs at least two finished stories.")
+        comparison.begin(con, conversation_id)
+    jobs.add_task(comparison.run, conversation_id)
+    return {"id": conversation_id}
+
+
+@app.get("/api/conversations/{conversation_id}/missed/{member_id}")
+def get_missed(conversation_id: str, member_id: str, device: Device):
+    """What one person did not tell, and what others tell differently. Every member can see everyone's."""
+    with db.connect() as con:
+        as_storyteller(con, device, conversation_id)
+        if not con.execute("SELECT 1 FROM members WHERE id = ? AND conversation_id = ?", (member_id, conversation_id)).fetchone():
+            raise not_found()
+        return comparison.missed(con, conversation_id, member_id)
 
 
 # ---------- photos of a memory conversation ----------

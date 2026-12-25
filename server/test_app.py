@@ -9,10 +9,11 @@ os.environ.pop("PUBLIC_URL", None)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
-from server import cards, db  # noqa: E402
+from server import cards, comparison, db  # noqa: E402
 from server.app import app  # noqa: E402
 
 cards.compose = lambda *_: None  # no test may ask the real Sarvam for a design; test_cards has its own stand-in
+comparison.compare = lambda points: []  # nor for a comparison
 
 JPEG = b"\xff\xd8\xff\xe0" + b"0" * 100
 

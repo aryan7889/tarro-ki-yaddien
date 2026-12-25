@@ -24,8 +24,16 @@ export interface Member {
 export interface Photo { id: string; added_by: string; caption: string; width: number; height: number; url: string; small_url: string }
 export interface Conversation {
   id: string; type: ConversationType; title: string; question: string; status: string; created_at: number;
+  comparison: 'none' | 'comparing' | 'ready' | 'failed';
   /** The member this phone or browser is. */
   me: string; is_host: boolean; members: Member[]; photos: Photo[];
+}
+/** included is false until this person's story is part of a comparison. */
+export interface SaidPoint { id: string; member_id: string; text: string; clip_url: string }
+export interface MissedStory {
+  included: boolean;
+  missed: { id: string; summary: string; points: SaidPoint[] }[];
+  different: { id: string; note: string; points: SaidPoint[] }[];
 }
 export interface JoinLink { member_id: string; name: string; url: string }
 export interface PersonDraft { name: string; relation?: string; portrait: number; photo?: File }
@@ -132,6 +140,8 @@ export const api = {
   retryRecording: (id: string) => post<{ id: string }>(`/recordings/${id}/retry`),
   deleteRecording: (id: string) => call<{ deleted: boolean }>(`/recordings/${id}`, { method: 'DELETE' }),
   postcards: (conversationId: string) => call<Postcard[]>(`/conversations/${conversationId}/postcards`),
+  compare: (conversationId: string) => post<{ id: string }>(`/conversations/${conversationId}/compare`),
+  missed: (conversationId: string, memberId: string) => call<MissedStory>(`/conversations/${conversationId}/missed/${memberId}`),
   remakeCard: (designId: string) => post<{ id: string }>(`/designs/${designId}/remake`),
   correctSentence: (id: string, text: string) =>
     call<{ id: string }>(`/sentences/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) }),
