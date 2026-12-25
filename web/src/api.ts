@@ -1,4 +1,6 @@
 /** Talks to the app's server. Types follow the server's JSON in server/app.py. */
+import type { Sorted } from './scrapbook/pages.ts';
+
 export type ConversationType = 'memory' | 'family' | 'friends' | 'work';
 export interface Person { id: string; name: string; relation: string; portrait: number; photo_url: string | null }
 export interface SavedPerson extends Person { other_names: string[] }
@@ -13,6 +15,8 @@ export interface Story { edited: boolean; sentences: { id: string; text: string 
 export interface Postcard {
   recording_id: string; member_id: string; title: string; full_url: string; levels: number[];
   points: { ref: string; text: string; clip_url: string }[];
+  /** Which scrapbook page each point belongs on. null until the story is sorted; the book works without it. */
+  scrapbook: Sorted | null;
   design: { id: string; openui: string | null; status: 'designing' | 'ready' | 'simple'; remakes_left: number } | null;
 }
 export interface Member {

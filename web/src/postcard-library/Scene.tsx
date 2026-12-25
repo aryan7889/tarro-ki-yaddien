@@ -20,6 +20,11 @@ function Pixels({ name, x, y, scale }: { name: StickerName; x: number; y: number
   return <g>{boxes(list)}</g>;
 }
 
+/** One drawing on its own, cut out like a paper sticker. */
+export const PixelSticker = ({ name }: { name: StickerName }) => (
+  <svg className="px-sticker" viewBox="0 0 12 12" shapeRendering="crispEdges" role="img" aria-label={`A drawing: ${name}`}><Pixels name={name} x={0} y={0} scale={1} /></svg>
+);
+
 /** Empty rows under a drawing, so it stands on the ground and does not float. */
 const below = (name: StickerName) => { const rows = STICKERS[name].split('|').reverse(); return rows.findIndex((r) => /[a-z]/i.test(r)); };
 

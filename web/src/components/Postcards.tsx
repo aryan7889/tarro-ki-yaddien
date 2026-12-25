@@ -2,10 +2,16 @@ import { Sparkles } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { api, messageOf, type Conversation, type Postcard } from '../api';
 import { asParticipant } from '../pages/people';
+import { Scrapbook } from '../scrapbook/Scrapbook';
 import { CardRenderer } from '../postcard-library/CardRenderer';
 import { Missed } from './Missed';
 import { Portrait } from './Portrait';
 import { StoryWords } from './StoryWords';
+
+type Look = 'postcard' | 'scrapbook';
+const LOOK_KEY = 'yaadein-card-look';
+/** Private browsing can refuse storage. Then the choice only lasts until the page closes. */
+const lastLook = (): Look => { try { return localStorage.getItem(LOOK_KEY) === 'scrapbook' ? 'scrapbook' : 'postcard'; } catch { return 'postcard'; } };
 
 /** Everyone's personal postcard. Mine opens first and the faces open the others. */
 export function Postcards({ room, onChanged }: { room: Conversation; onChanged(): Promise<unknown> }) {
@@ -13,6 +19,7 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
   const [chosen, setChosen] = useState('');
   const [early, setEarly] = useState(false);
   const [problem, setProblem] = useState('');
+  const [look, setLook] = useState(lastLook);
   const latest = useRef('');
   const load = useCallback(() => api.postcards(room.id).then((all) => {
     const text = JSON.stringify(all);
@@ -45,13 +52,20 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
     setChosen(next.member_id);
     document.getElementById(`tab-${next.member_id}`)?.focus();
   };
+  const wear = (next: Look) => { setLook(next); try { localStorage.setItem(LOOK_KEY, next); } catch { /* see lastLook */ } };
   const remake = async () => {
     try { await api.remakeCard(card.design!.id); await load(); } catch (e) { setProblem(messageOf(e)); }
   };
 
   return (
     <section className="cards" aria-labelledby="cards-title">
-      <h2 id="cards-title">Postcards</h2>
+      <div className="cards-head">
+        <h2 id="cards-title">Postcards</h2>
+        <div className="card-looks" role="group" aria-label="Design">
+          <button type="button" aria-pressed={look === 'postcard'} onClick={() => wear('postcard')}>Postcard</button>
+          <button type="button" aria-pressed={look === 'scrapbook'} onClick={() => wear('scrapbook')}>Memory Scrapbook <em>New</em></button>
+        </div>
+      </div>
       {cards.length === 1 && <p>Waiting for one more story.</p>}
       <div className="card-tabs" role="tablist" aria-label="Whose postcard" onKeyDown={move}>
         {order.map((c) => {
@@ -64,11 +78,11 @@ export function Postcards({ room, onChanged }: { room: Conversation; onChanged()
         })}
       </div>
       <div id="card-panel" role="tabpanel" aria-labelledby={`tab-${card.member_id}`}>
-        <CardRenderer key={card.recording_id} openui={card.design?.openui ?? null}
-          data={{ owner: asParticipant(member), title: card.title, fullUrl: card.full_url, levels: card.levels, photos: room.photos, points: card.points }} />
+        {look === 'scrapbook' ? <Scrapbook key={card.recording_id} room={room} member={member} card={card} /> : <CardRenderer key={card.recording_id} openui={card.design?.openui ?? null}
+          data={{ owner: asParticipant(member), title: card.title, fullUrl: card.full_url, levels: card.levels, photos: room.photos, points: card.points }} />}
         <div className="card-below" aria-live="polite">
-          {designing && <p>{card.design?.openui ? 'Making a new design. This takes a moment.' : 'The design is being made. The points and voices already work.'}</p>}
-          {own && !designing && (card.design!.remakes_left > 0
+          {look === 'postcard' && designing && <p>{card.design?.openui ? 'Making a new design. This takes a moment.' : 'The design is being made. The points and voices already work.'}</p>}
+          {look === 'postcard' && own && !designing && (card.design!.remakes_left > 0
             ? <><button type="button" className="btn small" onClick={() => void remake()}><Sparkles size={16} aria-hidden="true" /> Make a new design</button><p>{card.design!.remakes_left} left. Your points and voice stay the same.</p></>
             : <p>You have used all your new designs.</p>)}
           {problem && <p role="alert">{problem}</p>}

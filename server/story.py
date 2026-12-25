@@ -12,7 +12,7 @@ import config
 import points
 import transcribe
 
-from server import audio, cards, comparison, db
+from server import audio, cards, comparison, db, scrapbook
 
 LONGEST = 2 * 3600   # Sarvam's limit for one file
 SILENCE = -50        # dB; not even whispering is quieter than this
@@ -129,6 +129,7 @@ def _finish(row, title, found):
             raise Gone
         con.execute("DELETE FROM points WHERE recording_id = ?", (row["id"],))
         con.execute("DELETE FROM card_designs WHERE source_id = ?", (row["id"],))
+        con.execute("DELETE FROM scrapbooks WHERE recording_id = ?", (row["id"],))
         con.executemany("INSERT INTO points VALUES (?,?,?,?,?,?,?)", found)
         old = con.execute("SELECT * FROM recordings WHERE member_id = ? AND created_at < ?",
                           (row["member_id"], row["created_at"])).fetchall()
@@ -165,6 +166,7 @@ def process(recording_id):
         audio.remove(row)
     else:
         cards.design(recording_id)  # the words and voices are saved, so a design problem can block nothing
+        scrapbook.make(recording_id)
         comparison.when_everyone_is_ready(row["conversation_id"])
 
 
@@ -175,4 +177,5 @@ def resume_unfinished():
     for recording_id in ids:
         process(recording_id)
     cards.resume_unfinished()
+    scrapbook.resume_unfinished()
     comparison.resume_unfinished()

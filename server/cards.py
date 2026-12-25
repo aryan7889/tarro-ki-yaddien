@@ -31,6 +31,10 @@ def compose(content, check):
     return designer.compose(config.get_client(), PROMPT.read_text(encoding="utf-8"), content, check)
 
 
+def stickers():
+    return _node("choices", None)["stickers"]
+
+
 def photo_ref(photo_id):
     return f"photo-{photo_id[:8]}"  # the page makes the same short name
 
@@ -108,6 +112,7 @@ def resume_unfinished():
 
 def personal(con, conversation_id):
     """Every member's newest story that is ready, in the order of the members."""
+    from server import scrapbook  # it uses this module too
     found = []
     for r in con.execute("""SELECT r.*, m.id AS mid FROM members m JOIN recordings r ON r.id = (
                               SELECT id FROM recordings WHERE member_id = m.id AND status = 'ready' ORDER BY created_at DESC LIMIT 1)
@@ -117,6 +122,7 @@ def personal(con, conversation_id):
         found.append({
             "recording_id": r["id"], "member_id": r["mid"], "title": r["title"], "levels": json.loads(r["levels"]),
             "full_url": f"/api/recordings/{r['id']}/audio",
+            "scrapbook": scrapbook.saved(con, r["id"]),
             "points": [{"ref": f"p{p['position']}", "text": p["text"], "clip_url": f"/api/points/{p['id']}/clip"} for p in points],
             "design": {"id": look["id"], "openui": look["openui_text"], "status": look["status"], "remakes_left": look["remakes_left"]} if look else None})
     return found

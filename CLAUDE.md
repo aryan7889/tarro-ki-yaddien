@@ -57,6 +57,10 @@ The full spec is `docs/spec.pdf`.
   place points by ID, `web/scripts/postcard.ts` checks the answer in Node, and the text is saved with the card. The AI may
   only draw things the person named. After changing a part run `node scripts/postcard.ts prompt` in `web/`. Saved cards
   depend on the names of parts, stickers, layouts and colour sets: add new ones, never remove old ones.
+- Memory Scrapbook (`web/src/scrapbook/`) is a second design for the same personal card, chosen with the switch above the cards.
+  `engine/scrapbook.py` only sorts points into pages by ID, once per story (`server/scrapbook.py`, table `scrapbooks`); `pages.ts`
+  decides in plain code what fits on a page, so nothing scrolls or is cut off. A wide screen shows an open book with a fold, a
+  phone one tall sheet. Doodles, scraps and tape are only decoration; stickers show only things the point names.
 - Comparison: the AI only groups points into moments (`engine/moments.py`: three readings, two must agree, then a second
   look for passing mentions). `server/comparison.py` works out who missed what in plain code each time someone looks. A
   wrong "you missed this" is worse than a hidden one, so keep it careful.
@@ -76,7 +80,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

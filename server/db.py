@@ -88,6 +88,10 @@ CREATE TABLE IF NOT EXISTS card_designs (
 CREATE TRIGGER IF NOT EXISTS forget_designs AFTER DELETE ON recordings
   BEGIN DELETE FROM card_designs WHERE source_id = old.id; END;
 
+-- Memory Scrapbook: {point ref: {page, drawings}} as JSON. It belongs to the points of this recording.
+CREATE TABLE IF NOT EXISTS scrapbooks (
+  recording_id TEXT PRIMARY KEY REFERENCES recordings(id) ON DELETE CASCADE, pages TEXT NOT NULL);
+
 -- added_by is a member. removed_at is set for a minute so that removing can be undone; then the photo is deleted.
 CREATE TABLE IF NOT EXISTS photos (
   id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE,
