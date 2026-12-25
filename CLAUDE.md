@@ -53,6 +53,8 @@ The full spec is `docs/spec.pdf`.
 - A recording is one file from start to end; pausing and muting never split it. The original is kept unchanged and an
   MP3 is made for playback. Live words (`server/live.py`) are only for the speaker's screen, and a problem with them
   must never stop a recording.
+- The memory wall (`web/src/components/MemoryWall.tsx`, `server/photos.py`) holds the shared photos. Only the person who
+  added a photo can caption or remove it. Hidden details inside a photo, such as its place, are dropped before saving.
 - Recordings and everything made from them are private family data. Never commit them.
 
 ## Run and check

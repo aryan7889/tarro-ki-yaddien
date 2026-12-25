@@ -53,14 +53,15 @@ export function MemoryWall({ room, onChanged }: Props) {
 
   const update = (key: number, change: Partial<Upload>) => setUploads((all) => all.map((u) => (u.key === key ? { ...u, ...change } : u)));
   const drop = (key: number) => setUploads((all) => all.filter((u) => u.key !== key));
-  /** One after another: phones have little memory, and a photo that fails never stops the next one. */
+  /** One after another: phones have little memory, and a photo that fails never stops the next one. The wall moves to the first new photo only. */
   const send = (batch: Upload[]) => {
+    let shown = false;
     for (const { key, file } of batch) {
       line.current = line.current.then(async () => {
         try {
           const { id: added } = await api.sendPhoto(room.id, file, (progress) => update(key, { progress }));
           await onChanged();
-          choose(added);
+          if (!shown) { shown = true; choose(added); }
           drop(key);
         } catch (error) {
           const again = !(error instanceof ApiError) || error.status !== 422;
