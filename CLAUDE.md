@@ -100,6 +100,11 @@ The full spec is `docs/spec.pdf`.
   must never stop a recording.
 - The memory wall (`web/src/components/MemoryWall.tsx`, `server/photos.py`) holds the shared photos. Only the person who
   added a photo can caption or remove it. Hidden details inside a photo, such as its place, are dropped before saving.
+- Saathi's question is `engine/question.py`, `live.question`, `web/src/engine/saathi.ts` (when to ask) and `hooks/useSaathi.ts`. It is text only, for
+  memory conversations only, and gets nothing but the speaker's own words. Code refuses a question about something they did not say or a
+  painful story; a problem means no question. After changing its prompt run `engine/check_questions.py` (real Sarvam credits).
+- `web/src/engine/drafts.ts` keeps an unsaved recording on the device, second by second. Saving, dropping or leaving removes it.
+  `pages/Broken.tsx` is what people see when a page crashes or the app was updated while it was open.
 - Recordings and everything made from them are private family data. Never commit them.
 
 ## Run and check

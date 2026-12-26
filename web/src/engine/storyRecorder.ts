@@ -21,6 +21,8 @@ interface Options {
   onLiveWords(available: boolean): void;
   /** The phone took the microphone away, for example for a call. What was said so far is kept. */
   onCutOff(): void;
+  /** Each second of sound, so it can be kept in case the page closes. */
+  onPiece(piece: Blob): void;
 }
 
 /**
@@ -115,7 +117,7 @@ export function createStoryRecorder(options: Options): StoryRecorder {
       const mimeType = FORMATS.find((f) => MediaRecorder.isTypeSupported(f));
       const r = (recorder = new MediaRecorder(stream, { mimeType, audioBitsPerSecond: 64_000 }));
       const chunks: Blob[] = [];
-      r.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+      r.ondataavailable = (e) => { if (e.data.size) { chunks.push(e.data); options.onPiece(e.data); } };
       result = new Promise((done) => { r.onstop = () => done(new Blob(chunks, { type: r.mimeType })); });
       track()!.onended = () => { if (recorder === r) options.onCutOff(); };
       elapsedBefore = 0;

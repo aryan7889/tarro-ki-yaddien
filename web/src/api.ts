@@ -210,6 +210,8 @@ export const api = {
   restorePhoto: (id: string) => post<{ id: string }>(`/photos/${id}/restore`),
   join: (token: string) => post<{ conversation_id: string; login: null } | { conversation_id: null; login: { name: string; title: string; new: boolean } }>(`/join/${encodeURIComponent(token)}`),
   joinWithPassword: (token: string, password: string) => post<{ conversation_id: string }>(`/join/${encodeURIComponent(token)}/login`, { password }),
+  /** Saathi's question about the speaker's own words, or null. */
+  question: (id: string, said: string, asked: string[]) => post<{ question: string | null }>(`/conversations/${id}/question`, { said, asked }),
   login: (boardId: string, password: string) => post<{ conversation_id: string }>(`/conversations/${encodeURIComponent(boardId)}/login`, { password }),
   logout: () => post<{ done: boolean }>('/logout'),
 };

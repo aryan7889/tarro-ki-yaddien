@@ -7,8 +7,10 @@ import { ConversationControls } from '../components/ConversationControls';
 import { LiveTranscription } from '../components/LiveTranscription';
 import { Modal } from '../components/Modal';
 import { STORY_LANGUAGES } from '../data/languages';
+import { drafts } from '../engine/drafts';
 import { createStoryRecorder } from '../engine/storyRecorder';
 import { useConversation } from '../hooks/useConversation';
+import { useSaathi } from '../hooks/useSaathi';
 import { useRecordingClock } from '../hooks/useRecordingClock';
 import { navigate, setLeaveGuard } from '../router';
 import type { ConversationState } from '../state/types';
@@ -24,6 +26,7 @@ const PROBLEMS: Record<string, string> = {
 };
 const NO_WORDS = 'Live words are not available right now. Your recording is not affected, so keep talking.';
 const CUT_OFF = 'Your phone stopped the microphone. Everything you said until then is kept below.';
+const FOUND = 'This recording was not saved last time. It was kept on this device, so you can still save it.';
 const TEXT = {
   start: 'Start recording', again: 'Record again', endTitle: 'Finish your story?',
   endBody: 'Next you can listen to it, save it or record it again.', stay: 'Keep talking', end: 'Finish',
@@ -50,10 +53,12 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   const [draft, setDraft] = useState<{ blob: Blob; url: string; uploaded: boolean } | null>(null);
   const [discarding, setDiscarding] = useState<'saved' | 'draft' | null>(null);
   const [leavingTo, setLeavingTo] = useState<string | null>(null);
+  const begun = useRef(false);
   const cutOff = useRef(() => {});
 
   const [recorder] = useState(() => createStoryRecorder({
     conversationId: room.id, board, speakerId: me.id, language, onLiveWords: setWordsWork, onCutOff: () => cutOff.current(),
+    onPiece: (piece) => void drafts.add(me.id, piece),
   }));
   const initial = useMemo<ConversationState>(() => ({
     title: '', status: 'ready', muted: false, assistant: 'idle', activeSpeakerId: null, live: null, segments: [],
@@ -61,6 +66,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
     // Only the first value counts; the room refreshes every few seconds.
   }), []);
   const { state, actions } = useConversation(recorder, initial);
+  const saathi = useSaathi(room.id, state, recorder.getLevel, !board && wordsWork);
   const getElapsed = useRecordingClock(state.status);
 
   const unsaved = state.status !== 'ready' || draft !== null;
@@ -73,12 +79,22 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   }, [unsaved]);
   useEffect(() => () => { if (draft) URL.revokeObjectURL(draft.url); }, [draft]);
 
+  useEffect(() => {
+    void drafts.load(me.id).then((blob) => {
+      if (!blob || begun.current) return;
+      setProblem(FOUND);
+      setDraft({ blob, url: URL.createObjectURL(blob), uploaded: false });
+    });
+  }, [me.id]);
+
   const start = async () => {
+    begun.current = true;
     setBusy(true);
     setProblem('');
     setWordsWork(true);
     try {
       await recorder.open();
+      void drafts.clear(me.id);
       actions.start();
     } catch (error) {
       setProblem(PROBLEMS[error instanceof Error ? error.name : ''] ?? 'The microphone could not be opened. Try again, or upload an audio file.');
@@ -92,7 +108,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
     setDraft({ blob, url: URL.createObjectURL(blob), uploaded: false });
   };
   cutOff.current = () => void end(CUT_OFF);
-  const reset = () => { setDraft(null); setProblem(''); actions.reset(); };
+  const reset = () => { void drafts.clear(me.id); setDraft(null); setProblem(''); actions.reset(); };
   const upload = (file: File | undefined) => {
     if (!file) return;
     setProblem('');
@@ -106,7 +122,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       await onChanged();
       reset();
     } catch (error) {
-      setProblem(`Your ${it} is not saved yet. ${messageOf(error)} It is still on this device, so keep this page open.`);
+      setProblem(`Your ${it} is not saved yet. ${messageOf(error)} It is still on this device and stays here until you save it or drop it.`);
     }
     setBusy(false);
   };
@@ -123,7 +139,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
       <h3>Listen to your {it}</h3>
       <AudioPlayer src={draft.url} label="Your recording" />
       <div className="story-actions">
-        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : problem && problem !== CUT_OFF ? 'Try again' : board ? 'Sort my note' : 'Save my story'}</button>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>{busy ? 'Saving' : problem && problem !== CUT_OFF && problem !== FOUND ? 'Try again' : board ? 'Sort my note' : 'Save my story'}</button>
         <button type="button" className="btn" disabled={busy} onClick={() => (draft.uploaded ? reset() : setDiscarding('draft'))}>{draft.uploaded ? 'Choose another' : 'Record again'}</button>
       </div>
       <p>{recording ? 'Saving replaces the story you saved before.' : NOTICE(room.type)}</p>
@@ -137,7 +153,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   const welcome = (
     <div className="welcome">
           {board && <CardInbox boardId={room.id} onlyNew />}
-      <h2>{room.question || room.title}</h2>
+      {!review && <h2>{room.question || room.title}</h2>}
       {review || (recording ? (
         <section className="story-card" aria-label="Your saved story">
           <h3>{{ processing: 'Finding the points in your story', ready: 'Your postcard is ready', saved: 'Your story is saved', failed: 'Your story is not ready' }[recording.status]}</h3>
@@ -164,7 +180,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
             </label>
             {picker}
           </div>
-          <p className="story-privacy">Your recording goes to Sarvam, {board ? 'to show your words and to sort your lines.' : 'to show your words and to find the points in your story.'}</p>
+          <p className="story-privacy">Your recording goes to Sarvam, {board ? 'to show your words and to sort your lines.' : 'to show your words, to find the points in your story, and so Saathi can ask a question when you pause.'}</p>
         </>
       ))}
     </div>
@@ -173,10 +189,10 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
   return (
     <>
       <div className="stage">
-        <AIAvatar state={state.assistant} getLevel={recorder.getLevel} />
+        <AIAvatar asks={!board} state={saathi.mood} getLevel={recorder.getLevel} />
         <LiveTranscription
           state={{ ...state, problem: problem || (live && !wordsWork ? NO_WORDS : null) }} simulated={false} getLevel={recorder.getLevel}
-          onOpenMedia={() => {}} welcome={welcome} epilogue={review}
+          onOpenMedia={() => {}} question={saathi.question} welcome={welcome} epilogue={review}
         />
       </div>
       <div className="deck" data-solo={!room.is_host}>
@@ -215,7 +231,7 @@ export function StoryRoom({ room, me, onChanged, children }: Props) {
           <p>Your {it} is not saved yet. If you leave now, this recording is lost.</p>
           <div className="modal-actions">
             <button type="button" className="btn" onClick={() => setLeavingTo(null)}>Stay here</button>
-            <button type="button" className="btn danger" onClick={() => { setLeaveGuard(null); navigate(leavingTo); }}>Leave</button>
+            <button type="button" className="btn danger" onClick={() => { setLeaveGuard(null); void drafts.clear(me.id); navigate(leavingTo); }}>Leave</button>
           </div>
         </Modal>
       )}

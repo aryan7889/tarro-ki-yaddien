@@ -8,7 +8,7 @@ import { PIXELS, STICKERS, type StickerName } from './stickers.ts';
 const CANVAS = { normal: [120, 68, 68], column: [80, 190, 84], slim: [56, 190, 60], ribbon: [156, 42, 42], arch: [72, 76, 62] } as const;
 export type Canvas = keyof typeof CANVAS;
 const WEATHER = new Set<StickerName>(['rain', 'snow', 'stars']);
-const FLYING = new Set<StickerName>(['sun', 'moon', 'cloud', 'plane', 'bird', 'kite', 'firework']);
+const FLYING = new Set<StickerName>(['sun', 'moon', 'cloud', 'plane', 'bird', 'butterfly', 'kite', 'firework']);
 
 const boxes = (list: Box[]) => list.map(([x, y, w, h, fill, opacity], i) => <rect key={i} x={x} y={y} width={w} height={h} fill={fill} opacity={opacity} />);
 /** Neighbouring pixels of one colour become one box, so a scene stays light to draw. */

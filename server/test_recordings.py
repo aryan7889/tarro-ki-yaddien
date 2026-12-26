@@ -9,6 +9,7 @@ from unittest.mock import patch
 
 from server.test_app import host_with, join, phone  # first: it points the app at an empty folder
 
+import question as saathi
 from server import audio, live, story
 
 
@@ -161,6 +162,37 @@ class Live(unittest.TestCase):
         host, cid, _ = host_with("Dadi")
         self.assertEqual(host.post(f"/api/conversations/{cid}/live", content=b"\0" * 700_000).status_code, 413)
         self.assertEqual(host.post(f"/api/conversations/{cid}/live?language=xx").status_code, 422)
+
+    def test_saathi_reads_only_what_the_speaker_sent(self):
+        host, cid, links = host_with("Dadi")
+        dadi, heard = join(links["Dadi"]), []
+        ask = lambda client, conversation=cid, **body: client.post(f"/api/conversations/{conversation}/question", json=body)
+        with patch.object(live, "ask", lambda said, asked: heard.append((said, asked)) or "What did you see?"):
+            self.assertEqual(ask(dadi, said="We saw the sea", asked=["Who came?"]).json(), {"question": "What did you see?"})
+            self.assertEqual(ask(dadi, said=" ").json(), {"question": None})
+            self.assertEqual(ask(phone(), said="We saw the sea").status_code, 404)
+            board_host, board, _ = host_with("Dadi", type="family")
+            self.assertEqual(ask(board_host, board, said="We saw the sea").status_code, 404)
+        self.assertEqual(heard, [("We saw the sea", ["Who came?"])])
+
+        def broken(*_):
+            raise RuntimeError("busy")
+        with patch.object(live, "ask", broken):
+            self.assertEqual(ask(host, said="We saw the sea").json(), {"question": None})
+
+    def test_a_question_that_breaks_a_rule_is_not_shown(self):
+        said = "In Shimla everything was white with snow"
+        good = lambda question, about="snow", asked=(), hurts=False: saathi.usable({"hurts": hurts, "about": about, "question": question}, said, asked)
+        self.assertEqual(good("What did you do in the snow?"), "What did you do in the snow?")
+        self.assertEqual(good("Who was with you in Shimla?"), "Who was with you in Shimla?")
+        self.assertIsNone(good("What did Papa say about the snow?"))
+        self.assertIsNone(good("Did you like the tea?", about="tea"))
+        self.assertIsNone(good("Tell me more about the snow."))
+        self.assertIsNone(good("Was it cold? Who was with you?"))
+        self.assertIsNone(good("What did you do when you saw all of that white snow in the morning?"))
+        self.assertIsNone(good("What did you do in the snow?", asked=["what did you do in the snow"]))
+        self.assertIsNone(good("What did you do in the snow?", hurts=True))
+        self.assertIsNone(good(""))
 
 
 if __name__ == "__main__":

@@ -7,7 +7,8 @@ import time
 from sarvamai import AsyncSarvamAI
 from sarvamai.types import RealtimeAudioInput, RealtimeEnd
 
-from config import api_key
+import question as saathi
+from config import api_key, get_client
 
 MODEL = "saaras:v4"
 CHUNK = 3200           # 100 ms of 16 kHz, 16-bit, mono
@@ -93,6 +94,7 @@ class Listener:
 _listeners: dict[str, Listener] = {}
 _present: dict[str, float] = {}
 _count = 0
+_asking: set[str] = set()
 
 
 def is_recording(member_id):
@@ -125,3 +127,22 @@ def rest(member_id):
     listener = _listeners.pop(member_id, None)
     if listener:
         listener.finish()
+
+
+def ask(said, asked):
+    """Tests replace it."""
+    return saathi.ask(get_client(), said, asked)
+
+
+def question(member_id, said, asked):
+    """A question is only a help, so a problem means no question. One at a time for each person."""
+    if member_id in _asking or not said.strip():
+        return None
+    _asking.add(member_id)
+    try:
+        return ask(said, asked)
+    except Exception as error:
+        print(f"no question: {type(error).__name__}")  # never the error itself, like above
+        return None
+    finally:
+        _asking.discard(member_id)

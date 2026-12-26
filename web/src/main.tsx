@@ -2,6 +2,7 @@ import '@fontsource-variable/hanken-grotesk';
 import '@fontsource-variable/red-hat-display';
 import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
+import { Broken } from './pages/Broken';
 import { BOARDS, CONVERSATION, CONVERSATIONS, NEW, NEW_BOARD, usePath } from './router';
 import './styles/tokens.css';
 import './styles/studio.css';
@@ -34,7 +35,7 @@ function screenFor(path: string) {
 
 function Screens() {
   const path = usePath().replace(/\/+$/, '');
-  return <Suspense>{screenFor(path)}</Suspense>;
+  return <Broken key={path}><Suspense>{screenFor(path)}</Suspense></Broken>;
 }
 
 createRoot(document.getElementById('root')!).render(<StrictMode><Screens /></StrictMode>);

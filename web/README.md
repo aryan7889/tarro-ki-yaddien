@@ -14,7 +14,7 @@ Screens are listed in `src/main.tsx`:
 - `/join/<token>`: a private link. It goes straight to the room.
 - `/card/<id>`: one private card (`CardPage.tsx`), drawn by `scrapbook/Private.tsx`. `CardInbox.tsx` lists the cards on the board and the list screen.
   On a work board it is one plain sheet (`PlainCard.tsx`). `LoginForm.tsx` is the login, `WorkRoom.tsx` what everyone but the manager sees, and `components/SendAll.tsx` the manager's check.
-- `/c/<id>`: the conversation room. `src/pages/StoryRoom.tsx` is the screen, `src/engine/storyRecorder.ts` records,
+- `/c/<id>`: the conversation room. `src/pages/StoryRoom.tsx` is the screen, `src/engine/drafts.ts` keeps what is not saved yet, `src/engine/saathi.ts` decides when Saathi asks, `src/engine/storyRecorder.ts` records,
   and `src/engine/liveWords.ts` shows the words while you speak. `src/components/MemoryWall.tsx` shows everyone's photos on a
   turning block on phones and a wide stage on laptops (`PhotoRing.tsx`).
   On a board the same screen records a private note, and `BoardNotes.tsx` with `components/LineSorter.tsx` lets its speaker

@@ -8,7 +8,8 @@ export const LIBRARY_VERSION = '1';
 
 export const LAYOUTS = ['tall', 'wide', 'poster', 'window', 'letter', 'split', 'diary', 'ribbon'] as const;
 export const COLOURS = ['rainy-night', 'lamp-gold', 'river-blue', 'monsoon-green', 'brick-dusk', 'mango-morning', 'rose-evening',
-  'snow-day', 'clay-earth', 'moss-garden', 'violet-festival', 'paper-letter'] as const;
+  'snow-day', 'clay-earth', 'moss-garden', 'violet-festival', 'paper-letter',
+  'peacock-teal', 'haldi-yellow', 'midnight-indigo', 'lotus-pink', 'copper-night', 'pista-morning'] as const;
 export const TIMES = ['dawn', 'day', 'dusk', 'night'] as const;
 export const GROUNDS = ['field', 'railway', 'water', 'street', 'hills', 'room', 'courtyard', 'snow', 'rooftop'] as const;
 export const PLACES = ['left', 'center', 'right', 'sky'] as const;
@@ -36,7 +37,7 @@ export function build<L>(define: (part: any) => any, create: (library: any) => L
   const part = (name: string, description: string, props: z.ZodRawShape) =>
     define({ name, description, props: z.object(props), component: views[name] ?? null });
   const Sticker = part('Sticker', 'One pixel drawing of something the person really mentioned', {
-    name: z.enum(STICKER_NAMES), place: z.enum(PLACES).describe('sky is for sun, moon, stars, cloud, rain, snow, plane, bird, kite and firework'),
+    name: z.enum(STICKER_NAMES), place: z.enum(PLACES).describe('sky is for sun, moon, stars, cloud, rain, snow, plane, bird, butterfly, kite and firework'),
     size: z.enum(SIZES) });
   const Scene = part('Scene', 'The picture: a place at a time of day, with up to 5 stickers', {
     time: z.enum(TIMES), ground: z.enum(GROUNDS), stickers: z.array(Sticker.ref) });

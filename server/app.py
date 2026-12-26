@@ -14,7 +14,7 @@ from typing import Annotated, Literal
 from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, HTTPException, Request, Response, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, StringConstraints
+from pydantic import BaseModel, Field, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from server import audio, board, cards, comparison, db, live, login, photos, private, shared, sorting, story, translation
@@ -506,6 +506,17 @@ async def hear(request, member_id, language, state):
     if state == "paused":
         live.rest(member_id)
     return live.hear(member_id, language, pcm[:len(pcm) // 2 * 2] if state == "on" else b"", state == "end")
+
+
+class Said(BaseModel):
+    said: str = Field(max_length=6000)
+    asked: list[Annotated[str, Field(max_length=300)]] = Field(default=[], max_length=10)
+
+
+@app.post("/api/conversations/{conversation_id}/question")
+def saathis_question(member_id: Annotated[str, Depends(storyteller)], body: Said):
+    """One question about what this person just said, or none. It gets nothing but their own words and keeps nothing."""
+    return {"question": live.question(member_id, body.said, body.asked)}
 
 
 @app.post("/api/conversations/{conversation_id}/recordings")

@@ -194,6 +194,15 @@ engine/.venv/Scripts/python engine/check_sorting.py
 
 In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to the wrong person, and 5 were held without need.
 
+And this one shows what Saathi asks about made-up stories, with a few Sarvam credits:
+
+```powershell
+engine/.venv/Scripts/python engine/check_questions.py
+```
+
+In our last run, it asked a fitting question for stories in English, Hindi, Hinglish and Tamil, and nothing in 9 of 9 tries about a death,
+an illness or an accident.
+
 ## Project folders
 
 | Folder | What is inside |
@@ -207,6 +216,9 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 ## Privacy
 
 - Recordings, photos and the database are kept on the computer that runs the app.
+- Saathi's question is made only from what this person has said so far, never from anyone else's story. It should stay quiet
+  about a loss or an illness, but the AI decides what is one. It never asks on a board.
+- Until a recording is saved or dropped, it is kept in the browser of the device that made it, for 30 days at most.
 - To do its work, the app sends audio and text to Sarvam. Photos are not sent, but their captions are.
 - With `--tunnel`, everything people open or upload travels through Cloudflare.
 - Everyone in a memory conversation can see and hear everything in it. The recording screen says so before anyone speaks.
@@ -238,3 +250,5 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 | Family and friends boards: record a note, and the app sorts each line to the person it is for | Ready |
 | Private cards: each person gets only their own lines, the speaker can take a line back, the receiver can share the card | Ready |
 | Work boards: a login for everyone, and nothing leaves before the manager checks every card and taps Send all | Ready |
+| Saathi's questions: one short question in text when someone goes quiet while telling a memory | Ready |
+| A recording that was not saved is kept on the device and offered again | Ready |
