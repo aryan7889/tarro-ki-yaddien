@@ -219,7 +219,7 @@ class Private(unittest.TestCase):
         self.record()
         self.refused(self.dadi, "POST", f"/api/cards/{self.inbox(self.priya)[0]['id']}/share")
 
-    # ---------- one phone for two people, older notes and work boards ----------
+    # ---------- one phone for two people, and older notes ----------
 
     def test_a_shared_phone_shows_only_the_person_it_was_last_opened_as(self):
         self.record()
@@ -238,19 +238,6 @@ class Private(unittest.TestCase):
         self.dadi.post(f"/api/notes/{note}/send").raise_for_status()
         self.assertEqual([x["status"] for x in self.lines(note)], ["delivered", "delivered", "delivered", "held"])
         self.assertEqual(len(self.texts(self.priya)), 3)
-
-    def test_nothing_leaves_a_work_board(self):
-        """Two locks: nothing is sent by itself, and no card opens."""
-        with patch.object(sorting, "process"):
-            note = self.record()
-        with db.connect() as con:
-            con.execute("UPDATE conversations SET type = 'work' WHERE id = ?", (self.cid,))
-        sorting.process(note)
-        with db.connect() as con:
-            self.assertEqual({r["status"] for r in con.execute("SELECT status FROM board_lines WHERE recording_id = ?", (note,))}, {"ready", "held"})
-            self.assertEqual(con.execute("SELECT count(*) FROM private_cards WHERE recording_id = ?", (note,)).fetchone()[0], 0)
-            private.send(con, note, list(self.ids.values()))
-        self.assertEqual(self.inbox(self.priya), [])
 
 
 if __name__ == "__main__":

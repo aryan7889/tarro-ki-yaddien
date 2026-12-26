@@ -3,7 +3,7 @@ A receiver learns only about their own lines, and never that a line was taken ba
 import time
 import uuid
 
-from server import cards, db
+from server import cards, db, login
 
 HAS = "delivered_at IS NOT NULL AND taken_back_at IS NULL"  # this person has the line now
 
@@ -36,10 +36,33 @@ def give(con, line, person_ids, everyone):
                 ("delivered" if chosen else "taken_back", int(len(everyone) > 1 and chosen == set(everyone)), line["id"]))
 
 
+def plan(con, line, person_ids):
+    """On a work board: these people get the line at the next Send all. Whoever has it and should not loses it at once."""
+    chosen = set(person_ids)
+    has = {r["person_id"] for r in con.execute(f"SELECT person_id FROM line_people WHERE line_id = ? AND {HAS}", (line["id"],))}
+    con.execute("DELETE FROM line_people WHERE line_id = ? AND delivered_at IS NULL", (line["id"],))
+    if has - chosen:
+        give(con, line, has & chosen, ())
+    for person in chosen - has:
+        con.execute("""INSERT INTO line_people (line_id, person_id) VALUES (?, ?)
+                       ON CONFLICT DO UPDATE SET delivered_at = NULL, taken_back_at = NULL""", (line["id"], person))
+    con.execute("UPDATE board_lines SET status = ?, why = '', named = '' WHERE id = ?",
+                ("ready" if chosen - has else "delivered" if chosen else "taken_back", line["id"]))
+
+
+def waiting(con, recording_id):
+    """What Send all would send now: {person id: {line ids}}."""
+    found = {}
+    for r in con.execute("""SELECT line_id, person_id FROM line_people JOIN board_lines l ON l.id = line_id
+                            WHERE l.recording_id = ? AND l.status = 'ready' AND delivered_at IS NULL AND taken_back_at IS NULL""", (recording_id,)):
+        found.setdefault(r["person_id"], set()).add(r["line_id"])
+    return found
+
+
 def send(con, recording_id, everyone):
     """Every sorted line of a note goes to its people. Held lines stay."""
     for line in con.execute("SELECT * FROM board_lines WHERE recording_id = ? AND status = 'ready' ORDER BY number", (recording_id,)).fetchall():
-        people = [r["person_id"] for r in con.execute("SELECT person_id FROM line_people WHERE line_id = ?", (line["id"],))]
+        people = [r["person_id"] for r in con.execute("SELECT person_id FROM line_people WHERE line_id = ? AND taken_back_at IS NULL", (line["id"],))]
         give(con, line, people, everyone)
 
 
@@ -54,11 +77,13 @@ def content(con, design):
 
 
 def design(recording_id=None):
-    """Cards that have no picture yet get one. They can be opened and heard before that."""
+    """Cards that have no picture yet get one. They can be opened and heard before that. A work card is plain: it has no picture,
+    and the feedback on it is not sent to an AI again."""
     with db.connect() as con:
         waiting = con.execute("""SELECT k.recording_id, k.person_id, m.conversation_id FROM private_cards k
                                  JOIN recordings r ON r.id = k.recording_id JOIN members m ON m.id = r.member_id
-                                 WHERE k.recording_id = COALESCE(?, k.recording_id) AND NOT EXISTS (SELECT 1 FROM card_designs d
+                                 JOIN conversations c ON c.id = m.conversation_id
+                                 WHERE c.type != 'work' AND k.recording_id = COALESCE(?, k.recording_id) AND NOT EXISTS (SELECT 1 FROM card_designs d
                                    WHERE d.card_type = 'private' AND d.source_id = k.recording_id AND d.person_id = k.person_id)""",
                               (recording_id,)).fetchall()
         made = []
@@ -83,14 +108,14 @@ def _lines(con, recording_id, person_id, until=None):
 
 
 def _cards(con, mine, where="1", values=()):
-    """The cards this device may open. mine: {conversation id: the member it is there}. Work boards stay closed until step 10."""
+    """The cards this device may open. mine: {conversation id: the member it is there}. A work card is never shared."""
     if not mine:
         return []
     marks = ",".join("?" * len(mine))
     rows = con.execute(f"""SELECT k.*, c.id AS conversation_id, c.title, c.type, s.person_id AS speaker_id, me.person_id AS my_id
                            FROM private_cards k JOIN recordings r ON r.id = k.recording_id JOIN members s ON s.id = r.member_id
                            JOIN conversations c ON c.id = s.conversation_id JOIN members me ON me.conversation_id = c.id AND me.id IN ({marks})
-                           WHERE c.type IN ('family', 'friends') AND (k.person_id = me.person_id OR k.shared_at IS NOT NULL) AND {where}
+                           WHERE (k.person_id = me.person_id OR k.shared_at IS NOT NULL AND c.type != 'work') AND {where}
                            ORDER BY k.sent_at DESC""", (*mine.values(), *values)).fetchall()
     found = []
     for r in rows:
@@ -102,9 +127,10 @@ def _cards(con, mine, where="1", values=()):
 
 
 def memberships(con, device):
-    """Who this device is in each conversation: as in as_member, the person it was last opened as."""
-    rows = con.execute("""SELECT m.id, m.conversation_id FROM device_members d JOIN members m ON m.id = d.member_id
-                          WHERE d.device_id = ? ORDER BY d.opened_at""", (device["id"],)) if device else []
+    """Who this device is in each conversation: as in as_member, the person it was last opened as. Without the
+    login of a work board this device is nobody there."""
+    rows = con.execute(f"""SELECT m.id, m.conversation_id FROM device_members d JOIN members m ON m.id = d.member_id
+                          JOIN conversations c ON c.id = m.conversation_id WHERE d.device_id = ? AND {login.OPEN} ORDER BY d.opened_at""", (device["id"],)) if device else []
     return {r["conversation_id"]: r["id"] for r in rows}
 
 
@@ -144,7 +170,7 @@ def card(con, device, card_id, person_json):
 def share(con, device, card_id, on):
     """Only the person the card is for can do this."""
     found = _cards(con, memberships(con, device), "k.id = ?", (card_id,))
-    if not found or not found[0][1]:
+    if not found or not found[0][1] or found[0][0]["type"] == "work":
         return False
     con.execute("UPDATE private_cards SET shared_at = ? WHERE id = ?", (time.time() if on else None, card_id))
     return True

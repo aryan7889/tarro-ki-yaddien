@@ -31,7 +31,9 @@ export interface Conversation {
   id: string; type: ConversationType; title: string; question: string; status: string; created_at: number;
   comparison: 'none' | 'comparing' | 'ready' | 'failed';
   /** The member this phone or browser is. */
-  me: string; is_host: boolean; members: Member[]; photos: Photo[];
+  me: string; is_host: boolean;
+  /** A work board where this person is not logged in. Only the title and their own name are known. */
+  locked: boolean; members: Member[]; photos: Photo[];
 }
 /** Every moment once, in the order it was told. stories: the members whose story is in it. not_told: whose story does not have this
  *  moment. moments is empty until the stories are compared. */
@@ -55,6 +57,8 @@ export interface Translation { state: 'working' | 'ready' | 'failed'; words: Rec
 /** My own note on a board. held: how many lines wait for my choice. */
 export interface BoardMessage {
   id: string; created_at: number; status: 'processing' | 'ready' | 'failed'; error: string | null; held: number; playable: boolean; can_retry: boolean;
+  /** Lines that nobody has yet. On a work board they wait for Send all. */
+  unsent: number;
 }
 /** A card that one person got from one note. mine is false when its owner shared it with the board. */
 export interface CardSummary {
@@ -64,9 +68,9 @@ export interface CardSummary {
 export interface PrivateCard extends CardSummary {
   lines: { id: string; text: string; to_everyone: boolean; clip_url: string }[]; design: Postcard['design']; shared: boolean; not_shared: number;
 }
-/** people are person ids. held waits for the speaker, taken_back goes to nobody. named: who it is for, when they are not on the board. */
+/** people are person ids: who the line is for. has: who has it on their card now. held waits for the speaker, taken_back goes to nobody. named: who it is for, when they are not on the board. */
 export interface BoardLine {
-  id: string; text: string; people: string[]; status: 'held' | 'ready' | 'delivered' | 'taken_back';
+  id: string; text: string; people: string[]; has: string[]; status: 'held' | 'ready' | 'delivered' | 'taken_back';
   why: '' | 'unclear' | 'not_here' | 'same_name' | 'not_sorted'; named: string; clip_url: string;
 }
 export interface JoinLink { member_id: string; name: string; url: string }
@@ -153,16 +157,17 @@ async function personForm(p: PersonDraft) {
 }
 
 export const api = {
-  me: () => call<{ person: Person | null; suggested_name: string }>('/me'),
+  me: () => call<{ person: Person | null; suggested_name: string; work: 'new' | 'password' | 'open' }>('/me'),
   saveMe: async (p: PersonDraft) => call<Person>('/me', await personForm(p)),
   people: () => call<SavedPerson[]>('/people'),
   addPerson: async (p: PersonDraft) => call<SavedPerson>('/people', await personForm(p)),
   conversations: () => call<Conversation[]>('/conversations'),
   conversation: (id: string) => call<Conversation>(`/conversations/${encodeURIComponent(id)}`),
-  create: (body: { type: ConversationType; title: string; question: string; people: { id: string; other_names?: string[] }[] }) =>
+  create: (body: { type: ConversationType; title: string; question: string; people: { id: string; other_names?: string[] }[]; password?: string }) =>
     post<{ id: string; links: JoinLink[] }>('/conversations', body),
   addMember: (conversationId: string, personId: string) => post<JoinLink>(`/conversations/${conversationId}/members`, { id: personId }),
-  newLink: (memberId: string) => post<JoinLink>(`/members/${memberId}/link`),
+  /** forget: this person chooses a new password on a work board. */
+  newLink: (memberId: string, forget = false) => post<JoinLink>(`/members/${memberId}/link${forget ? '?forget=true' : ''}`),
   live: (id: string, board: boolean, language: string, state: string, sound: Uint8Array<ArrayBuffer>) =>
     call<{ events: { id: string; text: string; final: boolean }[]; available: boolean }>(
       `/${board ? 'boards' : 'conversations'}/${id}/live?language=${language}&state=${state}`, { method: 'POST', body: sound, headers: { 'Content-Type': 'application/octet-stream' } }),
@@ -189,7 +194,8 @@ export const api = {
   lines: (noteId: string) => call<BoardLine[]>(`/notes/${noteId}/lines`),
   moveLine: (lineId: string, people: string[]) =>
     call<{ id: string }>(`/lines/${lineId}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ people }) }),
-  sendNote: (id: string) => post<{ id: string }>(`/notes/${id}/send`),
+  /** cards: every line that was shown for each person. A work board sends only exactly that. */
+  sendNote: (id: string, cards: Record<string, string[]> = {}) => post<{ id: string }>(`/notes/${id}/send`, { cards }),
   inbox: () => call<CardSummary[]>('/me/cards'),
   card: (id: string) => call<PrivateCard>(`/cards/${encodeURIComponent(id)}`),
   shareCard: (id: string, on: boolean) => call<{ id: string }>(`/cards/${id}/share`, { method: on ? 'POST' : 'DELETE' }),
@@ -202,6 +208,9 @@ export const api = {
     call<{ id: string }>(`/photos/${id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ caption }) }),
   removePhoto: (id: string) => call<{ id: string }>(`/photos/${id}`, { method: 'DELETE' }),
   restorePhoto: (id: string) => post<{ id: string }>(`/photos/${id}/restore`),
-  join: (token: string) => post<{ conversation_id: string }>(`/join/${encodeURIComponent(token)}`),
+  join: (token: string) => post<{ conversation_id: string; login: null } | { conversation_id: null; login: { name: string; title: string; new: boolean } }>(`/join/${encodeURIComponent(token)}`),
+  joinWithPassword: (token: string, password: string) => post<{ conversation_id: string }>(`/join/${encodeURIComponent(token)}/login`, { password }),
+  login: (boardId: string, password: string) => post<{ conversation_id: string }>(`/conversations/${encodeURIComponent(boardId)}/login`, { password }),
+  logout: () => post<{ done: boolean }>('/logout'),
 };
 export const messageOf = (error: unknown) => (error instanceof ApiError ? error.message : 'Something went wrong. Try again.');

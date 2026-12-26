@@ -17,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, StringConstraints
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from server import audio, board, cards, comparison, db, live, photos, private, shared, sorting, story, translation
+from server import audio, board, cards, comparison, db, live, login, photos, private, shared, sorting, story, translation
 
 COOKIE = "yaadein_device"
 YEAR = 365 * 24 * 3600
@@ -27,6 +27,7 @@ DIST = Path(__file__).resolve().parent.parent / "web" / "dist"
 
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=40)]
 Relation = Annotated[str, StringConstraints(strip_whitespace=True, max_length=40)]
+Password = Annotated[str, StringConstraints(min_length=1, max_length=200)]
 Portrait = Annotated[int, Form(ge=0, le=99)]
 
 
@@ -85,10 +86,10 @@ def own_person(device):
     return device["person_id"]
 
 
-def as_member(con, device, conversation_id):
-    """The conversation and the member this device last opened it as."""
+def opened_as(con, device, conversation_id):
+    """The conversation and the member this device last opened it as. It does not check the login of a work board."""
     row = device and con.execute(
-        """SELECT c.*, m.id AS me FROM device_members d JOIN members m ON m.id = d.member_id
+        """SELECT c.*, m.id AS me, m.person_id AS my_person FROM device_members d JOIN members m ON m.id = d.member_id
            JOIN conversations c ON c.id = m.conversation_id
            WHERE d.device_id = ? AND c.id = ? ORDER BY d.opened_at DESC LIMIT 1""",
         (device["id"], conversation_id)).fetchone()
@@ -97,7 +98,19 @@ def as_member(con, device, conversation_id):
     return row
 
 
+def as_member(con, device, conversation_id):
+    """Like opened_as, and on a work board that person must be logged in here. Only a device that joined before is told so."""
+    row = opened_as(con, device, conversation_id)
+    if row["type"] == "work":
+        if not login.is_open(con, device, row["my_person"]):
+            raise HTTPException(401, "Log in to open this board.")
+        login.stay(con, device, row["my_person"])
+    return row
+
+
 def is_host(con, device, conversation):
+    if conversation["type"] == "work":  # never through another person who used this device
+        return conversation["my_person"] == conversation["host_id"]
     return con.execute(
         """SELECT 1 FROM device_members d JOIN members m ON m.id = d.member_id
            WHERE d.device_id = ? AND m.conversation_id = ? AND m.person_id = ?""",
@@ -133,14 +146,17 @@ def save_photo(photo):
 @app.get("/api/me")
 def get_me(device: Device):
     if not device:
-        return {"person": None, "suggested_name": ""}
+        return {"person": None, "suggested_name": "", "work": "new"}
     with db.connect() as con:
         person = con.execute("SELECT * FROM people WHERE id = ?", (device["person_id"],)).fetchone()
         joined_as = con.execute(
             """SELECT p.name FROM device_members d JOIN members m ON m.id = d.member_id
                JOIN people p ON p.id = m.person_id WHERE d.device_id = ? ORDER BY d.opened_at DESC LIMIT 1""",
             (device["id"],)).fetchone()
-    return {"person": person_json(person) if person else None, "suggested_name": joined_as["name"] if joined_as else ""}
+        # What a new work board needs from me: a new password, my password, or nothing because I am logged in.
+        work = "new" if not person or not login.has_password(con, person["id"]) else \
+            "open" if login.is_open(con, device, person["id"]) else "password"
+    return {"person": person_json(person) if person else None, "suggested_name": joined_as["name"] if joined_as else "", "work": work}
 
 
 @app.post("/api/me")
@@ -189,11 +205,11 @@ def get_photo(person_id: str, device: Device):
         raise not_found()
     with db.connect() as con:
         row = con.execute(
-            """SELECT avatar_path FROM people p WHERE p.id = :person AND avatar_path IS NOT NULL AND (
+            f"""SELECT avatar_path FROM people p WHERE p.id = :person AND avatar_path IS NOT NULL AND (
                  p.created_by = :me OR EXISTS (
                    SELECT 1 FROM members theirs JOIN members mine ON mine.conversation_id = theirs.conversation_id
-                   JOIN device_members d ON d.member_id = mine.id
-                   WHERE theirs.person_id = p.id AND d.device_id = :device))""",
+                   JOIN device_members d ON d.member_id = mine.id JOIN conversations c ON c.id = mine.conversation_id
+                   WHERE theirs.person_id = p.id AND d.device_id = :device AND {login.OPEN.replace('m.person_id', 'mine.person_id')}))""",
             {"person": person_id, "me": device["person_id"], "device": device["id"]}).fetchone()
     if not row:
         raise not_found()
@@ -213,6 +229,7 @@ class NewConversation(BaseModel):
     title: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
     question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=160)] = ""
     people: list[PersonChoice]
+    password: Password | None = None  # for a work board, unless I am logged in
 
 
 def link_base(request):
@@ -272,6 +289,7 @@ def conversation_json(con, device, c):
         "id": c["id"], "type": c["type"], "title": c["title"], "question": c["question"],
         "status": {"comparing": "processing", "ready": "ready"}.get(compared, c["status"]), "comparison": compared,
         "created_at": c["created_at"], "me": c["me"], "is_host": is_host(con, device, c),
+        "locked": False,
         "members": [{"id": m["member_id"], "person": person_json(m), "joined": m["joined_at"] is not None,
                      "status": "not_recorded" if not open_to_all
                      else "recording" if live.is_recording(m["member_id"]) else m["recording_status"] or "not_recorded",
@@ -284,6 +302,14 @@ def conversation_json(con, device, c):
         "photos": photos.listed(con, c["id"]) if open_to_all else []}
 
 
+def locked_json(con, c):
+    """A work board in the list of someone who is not logged in: its title and their own name, so they can find it again."""
+    me = con.execute("SELECT * FROM people WHERE id = ?", (c["my_person"],)).fetchone()
+    return {"id": c["id"], "type": c["type"], "title": c["title"], "question": "", "status": c["status"], "comparison": "none",
+            "created_at": c["created_at"], "me": c["me"], "is_host": False, "locked": True, "photos": [],
+            "members": [{"id": c["me"], "person": {**person_json(me), "photo_url": None}, "joined": True, "status": "not_recorded", "recording": None}]}
+
+
 @app.get("/api/conversations")
 def list_conversations(device: Device):
     if not device:
@@ -293,18 +319,23 @@ def list_conversations(device: Device):
             """SELECT DISTINCT c.id, c.created_at FROM device_members d JOIN members m ON m.id = d.member_id
                JOIN conversations c ON c.id = m.conversation_id WHERE d.device_id = ? ORDER BY c.created_at DESC""",
             (device["id"],)).fetchall()
-        return [conversation_json(con, device, as_member(con, device, row["id"])) for row in ids]
+        found = [opened_as(con, device, row["id"]) for row in ids]
+        return [conversation_json(con, device, c) if c["type"] != "work" or login.is_open(con, device, c["my_person"])
+                else locked_json(con, c) for c in found]
 
 
 @app.post("/api/conversations")
 def create_conversation(body: NewConversation, request: Request, device: Device):
     me = own_person(device)
-    if body.type == "work":
-        # A forwarded link would expose private feedback, so work boards wait for the login of build step 10.
-        raise HTTPException(422, "Work boards need a login, which is not ready yet.")
     if len({p.id for p in body.people}) != len(body.people) or not body.people:
         raise HTTPException(422, "Choose at least one other person.")
     now, conversation = time.time(), {"id": new_id(), "host_id": me}
+    if body.type == "work":
+        with db.connect() as con:
+            problem = "" if login.is_open(con, device, me) else \
+                login.enter(con, device["id"], me, body.password) if body.password else "A work board needs your password."
+        if problem:  # raised here, so that a wrong try is counted
+            raise HTTPException(422, problem)
     with db.connect() as con:
         con.execute("INSERT INTO conversations (id, host_id, type, title, question, created_at) VALUES (?,?,?,?,?,?)",
                     (conversation["id"], me, body.type, body.title, body.question, now))
@@ -333,26 +364,85 @@ def add_to_conversation(conversation_id: str, body: PersonChoice, request: Reque
 
 
 @app.post("/api/members/{member_id}/link")
-def renew_link(member_id: str, request: Request, device: Device):
-    """A new private link for one person. The old one stops working."""
+def renew_link(member_id: str, request: Request, device: Device, forget: bool = False):
+    """A new private link for one person. The old one stops working. forget: on a work board they also choose a new password."""
     with db.connect() as con:
-        member = con.execute("SELECT conversation_id FROM members WHERE id = ?", (member_id,)).fetchone()
+        member = con.execute("SELECT conversation_id, person_id FROM members WHERE id = ?", (member_id,)).fetchone()
         if not member:
             raise not_found()
-        as_host(con, device, member["conversation_id"])
+        conversation = as_host(con, device, member["conversation_id"])
+        if forget:
+            if conversation["type"] != "work" or member["person_id"] == conversation["host_id"]:
+                raise not_found()
+            login.forget(con, member["person_id"])
         return give_link(con, request, member_id)
+
+
+class Login(BaseModel):
+    password: Password
+
+
+def member_of(con, token):
+    member = con.execute(
+        """SELECT m.id, m.conversation_id, m.person_id, c.host_id, c.type, c.title FROM members m
+           JOIN conversations c ON c.id = m.conversation_id WHERE m.join_token_hash = ?""",
+        (hashed(token),)).fetchone()
+    if not member:
+        raise not_found()
+    return member
+
+
+@app.post("/api/join/{token}/login")
+def join_with_password(token: str, body: Login, request: Request, response: Response, device: Device):
+    """Opens a work board. The first password someone gives becomes theirs."""
+    with db.connect() as con:
+        member = member_of(con, token)
+        if member["type"] != "work":
+            raise not_found()
+        device_id = ensure_device(con, device, request, response)
+        problem = login.enter(con, device_id, member["person_id"], body.password)
+        device = con.execute("SELECT * FROM devices WHERE id = ?", (device_id,)).fetchone()
+    if problem:
+        # The new device's cookie is lost with this answer, which is fine: it has opened nothing.
+        raise HTTPException(422, problem)
+    return let_in(member, request, response, device)
+
+
+@app.post("/api/conversations/{conversation_id}/login")
+def login_again(conversation_id: str, body: Login, device: Device):
+    """For a device that opened this work board before."""
+    with db.connect() as con:
+        board_ = opened_as(con, device, conversation_id)
+        # Only with a password that exists: after a reset the new link is needed, or anyone at this device could choose one.
+        if board_["type"] != "work" or not login.has_password(con, board_["my_person"]):
+            raise not_found()
+        problem = login.enter(con, device["id"], board_["my_person"], body.password)
+    if problem:
+        raise HTTPException(422, problem)
+    return {"conversation_id": conversation_id}
+
+
+@app.post("/api/logout")
+def logout(device: Device):
+    if device:
+        with db.connect() as con:
+            login.leave(con, device["id"])
+    return {"done": True}
 
 
 @app.post("/api/join/{token}")
 def join(token: str, request: Request, response: Response, device: Device):
+    with db.connect() as con:
+        member = member_of(con, token)
+        if member["type"] == "work" and not login.is_open(con, device, member["person_id"]):
+            name = con.execute("SELECT name FROM people WHERE id = ?", (member["person_id"],)).fetchone()["name"]
+            return {"conversation_id": None, "login": {"name": name, "title": member["title"], "new": not login.has_password(con, member["person_id"])}}
+    return let_in(member, request, response, device)
+
+
+def let_in(member, request, response, device):
     now = time.time()
     with db.connect() as con:
-        member = con.execute(
-            """SELECT m.id, m.conversation_id, m.person_id, c.host_id FROM members m
-               JOIN conversations c ON c.id = m.conversation_id WHERE m.join_token_hash = ?""",
-            (hashed(token),)).fetchone()
-        if not member:
-            raise not_found()
         device_id = ensure_device(con, device, request, response)
         con.execute("""INSERT INTO device_members VALUES (?, ?, ?)
                        ON CONFLICT DO UPDATE SET opened_at = excluded.opened_at""", (device_id, member["id"], now))
@@ -360,7 +450,7 @@ def join(token: str, request: Request, response: Response, device: Device):
         if member["person_id"] == member["host_id"]:
             # The host on a second device: their saved people come along.
             con.execute("UPDATE devices SET person_id = COALESCE(person_id, ?) WHERE id = ?", (member["person_id"], device_id))
-    return {"conversation_id": member["conversation_id"]}
+    return {"conversation_id": member["conversation_id"], "login": None}
 
 
 # ---------- recordings of a memory conversation ----------
@@ -505,9 +595,9 @@ def play_point(point_id: str, device: Device):
 # ---------- notes on a board. Only their speaker can see them ----------
 
 def as_speaker(con, device, conversation_id):
-    """Like as_member, but only for boards. Work boards stay closed until the login of build step 10."""
+    """Like as_member, but only for boards. On a work board only the manager records and sees notes."""
     conversation = as_member(con, device, conversation_id)
-    if conversation["type"] not in ("family", "friends"):
+    if conversation["type"] == "memory" or conversation["type"] == "work" and not is_host(con, device, conversation):
         raise not_found()
     return conversation
 
@@ -519,8 +609,8 @@ def board_speaker(conversation_id: str, device: Device):
 
 def note_for(con, device, recording_id):
     """A note this device's person recorded. For everyone else, the host included, it does not exist."""
-    row = con.execute("""SELECT r.*, m.conversation_id, m.person_id FROM recordings r JOIN members m ON m.id = r.member_id
-                         WHERE r.id = ?""", (recording_id,)).fetchone()
+    row = con.execute("""SELECT r.*, m.conversation_id, m.person_id, c.type FROM recordings r JOIN members m ON m.id = r.member_id
+                         JOIN conversations c ON c.id = m.conversation_id WHERE r.id = ?""", (recording_id,)).fetchone()
     if not row or as_speaker(con, device, row["conversation_id"])["me"] != row["member_id"]:
         raise not_found()
     return row
@@ -602,23 +692,34 @@ class Receivers(BaseModel):
 
 @app.patch("/api/lines/{line_id}")
 def move_line(line_id: str, body: Receivers, jobs: BackgroundTasks, device: Device):
-    """The speaker chooses who has a line: some people, everyone or, with an empty list, nobody. It reaches them at once, and
-    disappears from the cards of everyone else."""
+    """The speaker chooses who has a line: some people, everyone or, with an empty list, nobody. It disappears from the
+    cards of everyone else at once. It also arrives at once, but on a work board only with Send all."""
     with db.connect() as con:
         line, note = line_for(con, device, line_id)
         everyone = sorting.receivers(con, note["conversation_id"], note["person_id"])
         if not set(body.people) <= set(everyone):
             raise HTTPException(422, "Choose people who are on this board.")
-        private.give(con, line, body.people, everyone)
+        if note["type"] == "work":
+            private.plan(con, line, body.people)
+        else:
+            private.give(con, line, body.people, everyone)
     jobs.add_task(private.design, note["id"])
     return {"id": line_id}
 
 
+class Checked(BaseModel):
+    cards: dict[str, list[str]] = {}  # {person id: line ids}
+
+
 @app.post("/api/notes/{recording_id}/send")
-def send_note(recording_id: str, jobs: BackgroundTasks, device: Device):
-    """Sends the sorted lines of a note that were not sent by themselves: notes from before there were cards."""
+def send_note(recording_id: str, jobs: BackgroundTasks, device: Device, body: Checked = Checked()):
+    """Send all: on a work board nothing reaches anyone before this. The manager's screen names every line it showed for every person,
+    and only exactly that is sent. On other boards it sends notes from before there were cards."""
     with db.connect() as con:
         note = note_for(con, device, recording_id)
+        if note["type"] == "work" and (note["status"] != "ready" or not body.cards
+                                       or {p: set(ids) for p, ids in body.cards.items()} != private.waiting(con, recording_id)):
+            raise HTTPException(409, "The cards have changed since you checked them. Check them again.")
         private.send(con, recording_id, sorting.receivers(con, note["conversation_id"], note["person_id"]))
     jobs.add_task(private.design, recording_id)
     return {"id": recording_id}

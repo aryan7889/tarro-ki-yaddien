@@ -288,3 +288,38 @@ fieldset + .form-fields { margin-top: 36px; }
 .welcome .inbox-face { width: 40px; height: 40px; }
 /* On a laptop the notice takes the place of the hint, so the start of the board still fits without scrolling. */
 @media (min-width: 821px) { .welcome:has(.inbox) .story-hint { display: none; } }
+
+/* ---------- work boards ---------- */
+.field .form-hint { display: block; font-weight: 400; }
+.form-narrow .form-hint { margin-top: 14px; }
+.send-all { margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--line); }
+.send-all h3 { font: var(--w-title) var(--title-3)/1.25 var(--display); }
+.send-all > p { margin-top: 8px; color: var(--ink-2); }
+.send-all > p.sorted-lost { color: var(--amber); }
+.send-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; margin: 18px 0; padding: 0; list-style: none; }
+.send-cards > li { display: flex; flex-direction: column; gap: 12px; padding: 16px; border: 1px solid var(--line-strong); border-radius: var(--r-m); background: var(--tint-1); }
+.send-cards > li[data-checked='true'] { border-color: var(--leaf); }
+.send-cards header { display: flex; align-items: center; gap: 12px; font-size: var(--size-lead); }
+.send-cards ul, .plain-card ul { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.send-cards ul li, .plain-card li { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 12px; }
+.send-cards p { overflow-wrap: anywhere; }
+.send-cards p span { font-size: var(--size-note); color: var(--ink-3); }
+.send-cards .voice, .plain-card .voice { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: var(--tint-3); color: var(--ink); }
+.send-cards .voice[data-playing='true'], .plain-card .voice[data-playing='true'] { background: var(--ember); color: var(--on-ember); }
+.send-check { display: flex; align-items: center; gap: 12px; min-height: 44px; margin-top: auto; padding-top: 10px; border-top: 1px solid var(--line); cursor: pointer; }
+.send-check input { flex: none; width: 22px; height: 22px; accent-color: var(--ember); }
+.send-end { display: flex; flex-wrap: wrap; align-items: center; gap: 16px; margin-top: 18px; }
+.send-end p { color: var(--ink-2); }
+.page > main.work-room { width: 100%; max-width: 980px; margin-inline: auto; padding-block: 24px 60px; }
+.work-room > p { margin-top: 10px; color: var(--ink-2); }
+.work-room section[aria-labelledby] { margin-top: 44px; }
+.work-room h3 { margin-bottom: 14px; }
+.work-room .inbox-empty { margin-top: 26px; padding: 22px; border: 1px dashed var(--line-strong); border-radius: var(--r-m); }
+.plain-card { max-width: 760px; margin-inline: auto; padding: clamp(20px, 4vw, 40px); border: 1px solid var(--line); border-radius: var(--r-m); background: var(--surface); }
+.plain-card header { display: flex; align-items: center; gap: 16px; margin-bottom: 26px; }
+.plain-card h2 { font: var(--w-title) var(--title-3)/1.25 var(--display); overflow-wrap: anywhere; }
+.plain-card header p { margin-top: 4px; color: var(--ink-2); }
+.plain-card h3 { margin: 28px 0 12px; font: var(--w-title) var(--title-4) var(--display); color: var(--ink-2); }
+.plain-card li p { font-size: var(--size-lead); line-height: 1.5; overflow-wrap: anywhere; }
+.plain-face { flex: none; width: 60px; height: 60px; border-radius: 50%; overflow: hidden; }
+.form-page .form-narrow .form-fields { grid-template-columns: minmax(0, 1fr); margin-top: 26px; }

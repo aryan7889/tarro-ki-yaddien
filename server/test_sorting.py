@@ -207,12 +207,12 @@ class Notes(unittest.TestCase):
         self.assertEqual(host.post(f"/api/boards/{cid}/notes?language=hi-IN", files={"file": ("x", tone())}).status_code, 404)
         self.assertEqual(host.post(f"/api/boards/{cid}/live?language=hi-IN").status_code, 404)
 
-    def test_work_boards_stay_closed(self):
+    def test_a_work_board_opens_only_with_a_login(self):
         note = self.record()
         with db.connect() as con:
             con.execute("UPDATE conversations SET type = 'work' WHERE id = ?", (self.cid,))
         for path in (f"/api/boards/{self.cid}/notes", f"/api/notes/{note}/lines", f"/api/notes/{note}/audio"):
-            self.assertEqual(self.dadi.get(path).status_code, 404)
+            self.assertEqual(self.dadi.get(path).status_code, 401)
 
     def test_every_note_stays_and_deleting_one_removes_everything(self):
         first, second = self.record(), self.record()

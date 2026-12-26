@@ -39,7 +39,7 @@ The full spec is `docs/spec.pdf`.
 - Use Sarvam from the start. Do not build the free local models (faster-whisper, Ollama). Test with short recordings
   to save credits.
 - Data stays on this computer for now: SQLite and photos in `data/`, not Supabase.
-- Work boards are switched off, on the server too, until the login of build step 10.
+- The login of work boards is a password that each person chooses at their first visit, not a code by SMS or email, which would need a paid service.
 
 ## Code
 
@@ -82,6 +82,11 @@ The full spec is `docs/spec.pdf`.
   boards are sent at once, held ones when the speaker chooses. A receiver is never told that a line was taken back, who else got one, or that
   someone else has a card. Sharing covers only the lines the receiver had at that moment. The designer reads only that person's lines, and a
   picture is thrown away when one of its lines is taken back. Notes sorted before step 9 wait until their speaker taps "Send now".
+- Work boards add `server/login.py`, `SendAll.tsx`, `LoginForm.tsx`, `WorkRoom.tsx` and `PlainCard.tsx`. Only the manager (the host) records. A choice only
+  plans a line (`private.plan`); Send all must name exactly the lines the manager was shown, or the server refuses. Taking back works at once.
+  `as_member` answers 401 when a device that joined before is logged out; everyone else still gets "not found". Every new query over `device_members`
+  must use `login.OPEN`. A new link keeps the password; only a reset clears it, and it ends that person's older links and logins. Work cards are
+  plain, are never shared and are not sent to the AI for a design. `server/test_work.py` is the check that nothing leaves before it is sent.
 - The shared postcard ("Everyone" tab) is `server/shared.py` with `web/src/scrapbook/Shared.tsx`, `SharedPages.tsx` and `moments.ts`. It shows every moment
   once with everyone's own words and a voice button each; plain code orders the moments and plans the pages. The AI only designs the
   cover picture, once per comparison and never from a disputed moment. It is deleted when any story it came from is deleted.
@@ -104,7 +109,7 @@ From the project folder, after `npm run build` in `web/`:
 - `engine/.venv/Scripts/python -m server` runs the app on port 8000, open to phones on the same Wi-Fi. Add `--local`
   for this computer only, or `--tunnel` for an https address through Cloudflare: phones need https to use the
   microphone. The tunnel's address changes each time, so join links must be made again. Set `PUBLIC_URL` when it runs behind another address.
-- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private` tests the server.
+- `engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private server.test_work` tests the server.
 - `npm test` and `npm run typecheck`, in `web/`, check the pages.
 
 To test without touching real data, set `YAADEIN_DATA` to an empty folder first.

@@ -33,7 +33,8 @@ the three stories side by side, and every line plays the voice of the person who
    button for each voice.
 
 **On a board** one person speaks about many people in one go. The app sorts every line to the person it is for, and holds each
-line it is not sure about until the speaker chooses. Each person gets a private card with only their own lines.
+line it is not sure about until the speaker chooses. Each person gets a private card with only their own lines. On
+a work board nothing is sent before the manager has checked every card.
 
 It works for any number of people and any kind of memory. A comparison needs at least two finished stories.
 
@@ -164,7 +165,7 @@ To work on the pages, start the server and then run `npm run dev` in `web/`. It 
 The server tests use stand-ins for Sarvam, so they cost nothing:
 
 ```powershell
-engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private
+engine/.venv/Scripts/python -m unittest server.test_app server.test_recordings server.test_photos server.test_story server.test_cards server.test_comparison server.test_scrapbook server.test_translation server.test_board server.test_shared server.test_sorting server.test_private server.test_work
 ```
 
 The pages, from `web/`:
@@ -216,7 +217,10 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 - A private card and its clips open only for the person they are for. If they share it, the people on that board can open that
   card and its clips, and nothing else. Taking a line back removes it from the card, but the person may already have heard it.
 - A join link opens the app as that person, and the host of a conversation can make a new link for anyone in it. So the host could
-  open someone's private cards that way. Only a login will close this gap.
+  open someone's private cards on a family or friends board that way. Work boards close this gap with a login.
+- On a work board everyone has their own password, and only the manager records. A person chooses the password when they first open
+  their link, so send each link to the right person. The app stores only a salted hash. A login ends 12 hours after its last use.
+  The manager can reset someone's password, but nobody can reset the manager's own.
 
 ## What is ready
 
@@ -233,4 +237,4 @@ In our last run, none of 72 lines in English, Hindi, Marathi and Tamil went to t
 | The shared postcard, with every moment and every voice once | Ready |
 | Family and friends boards: record a note, and the app sorts each line to the person it is for | Ready |
 | Private cards: each person gets only their own lines, the speaker can take a line back, the receiver can share the card | Ready |
-| Work boards with a login | Planned, switched off |
+| Work boards: a login for everyone, and nothing leaves before the manager checks every card and taps Send all | Ready |

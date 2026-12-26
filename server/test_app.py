@@ -162,7 +162,7 @@ class Creating(unittest.TestCase):
         self.assertEqual(join(link).get(f"/api/conversations/{cid}").status_code, 200)
         self.assertEqual(host.post(f"/api/conversations/{cid}/members", json={"id": papa}).status_code, 409)
 
-    def test_work_boards_wait_for_login(self):
+    def test_a_work_board_needs_a_password(self):
         host = phone()
         host.post("/api/me", data={"name": "A"})
         p = host.post("/api/people", data={"name": "B"}).json()["id"]

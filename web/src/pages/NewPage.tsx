@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { api, messageOf, type ConversationType, type SavedPerson } from '../api';
 import { FacePicker } from '../components/AddPersonDialog';
+import { PasswordField, SHORTEST_PASSWORD } from '../components/LoginForm';
 import { navigate, roomPath } from '../router';
 import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
@@ -13,6 +14,8 @@ export function NewPage({ board }: { board: boolean }) {
   const [myName, setMyName] = useState('');
   const [myPhoto, setMyPhoto] = useState<{ file: File; url: string }>();
   const [type, setType] = useState<ConversationType>(board ? 'family' : 'memory');
+  const [work, setWork] = useState<'new' | 'password' | 'open'>('new');
+  const [password, setPassword] = useState('');
   const [title, setTitle] = useState('');
   const [question, setQuestion] = useState('');
   const [people, setPeople] = useState<SavedPerson[]>([]);
@@ -23,7 +26,8 @@ export function NewPage({ board }: { board: boolean }) {
 
   const load = () => {
     setProblem('');
-    api.me().then(async ({ person, suggested_name }) => {
+    api.me().then(async ({ person, suggested_name, work: login }) => {
+      setWork(login);
       if (person) setPeople(await api.people());
       setKnown(!!person);
       setMyName(person?.name ?? suggested_name);
@@ -72,6 +76,7 @@ export function NewPage({ board }: { board: boolean }) {
 
   const isBoard = type !== 'memory';
   const namesOf = (p: SavedPerson) => otherNames[p.id] ?? p.other_names.join(', ');
+  const asksPassword = type === 'work' && work !== 'open';
   const chosen = people.filter((p) => selected.includes(p.id));
   const create = async (e: FormEvent) => {
     e.preventDefault();
@@ -80,7 +85,7 @@ export function NewPage({ board }: { board: boolean }) {
     try {
       const { id, links } = await api.create({
         type, title: title.trim(), question: question.trim(),
-        people: chosen.map((p) => ({ id: p.id, ...(isBoard && { other_names: namesOf(p).split(',') }) })),
+        ...(asksPassword && { password }), people: chosen.map((p) => ({ id: p.id, ...(isBoard && { other_names: namesOf(p).split(',') }) })),
       });
       links.forEach(rememberLink);
       navigate(roomPath(id), true);
@@ -96,14 +101,14 @@ export function NewPage({ board }: { board: boolean }) {
             <legend>What are you making?</legend>
             <div className="types">
               {TYPES.map((t) => (
-                <button key={t.id} type="button" aria-pressed={type === t.id} disabled={t.id === 'work'} onClick={() => setType(t.id)}>
+                <button key={t.id} type="button" aria-pressed={type === t.id} onClick={() => setType(t.id)}>
                   <strong>{t.label}</strong><span>{t.about}</span>
                 </button>
               ))}
             </div>
           </fieldset>
           <div className="form-fields">
-            <label className="field">Title<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} required placeholder={isBoard ? 'Our family' : 'Our Shimla trip'} /></label>
+            <label className="field">Title<input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={80} required placeholder={type === 'work' ? 'June feedback' : isBoard ? 'Our family' : 'Our Shimla trip'} /></label>
             <label className="field">A question to help people start (optional)<input value={question} onChange={(e) => setQuestion(e.target.value)} maxLength={160} placeholder="What do you remember most?" /></label>
           </div>
           <fieldset>
@@ -122,9 +127,16 @@ export function NewPage({ board }: { board: boolean }) {
               </div>
             </fieldset>
           )}
+          {asksPassword && (
+            <fieldset>
+              <legend>Your login</legend>
+              <p className="form-hint">A work board holds private feedback, so everyone on it logs in with their own password. {work === 'new' ? 'This one is yours.' : ''}</p>
+              <div className="form-fields"><PasswordField fresh={work === 'new'} value={password} onChange={setPassword} /></div>
+            </fieldset>
+          )}
           {trouble}
           <div className="form-end">
-            <button type="submit" className="btn primary" disabled={!title.trim() || !chosen.length || busy}>Create</button>
+            <button type="submit" className="btn primary" disabled={!title.trim() || !chosen.length || busy || (asksPassword && password.length < (work === 'new' ? SHORTEST_PASSWORD : 1))}>Create</button>
             <p>{chosen.length ? 'Everyone gets their own private link to join.' : 'Choose at least one person.'}</p>
           </div>
         </form>

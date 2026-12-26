@@ -105,7 +105,7 @@ def _make(row, length):
                         (line_id, row["id"], n, text, start, end, f"{row['id']}/{name}",
                          "ready" if line["people"] else "held", line["why"], line["named"]))
             con.executemany("INSERT INTO line_people (line_id, person_id) VALUES (?, ?)", [(line_id, p) for p in line["people"]])
-        if row["type"] in ("family", "friends"):  # on a work board nothing leaves before the manager sends it (step 10)
+        if row["type"] in ("family", "friends"):  # on a work board nothing leaves before the manager taps Send all
             private.send(con, row["id"], receivers(con, row["conversation_id"], row["person_id"]))
 
 
@@ -155,19 +155,23 @@ def resume_unfinished():
 
 def notes(con, member_id):
     """One person's own notes, newest first."""
-    rows = con.execute("""SELECT r.*, (SELECT count(*) FROM board_lines l WHERE l.recording_id = r.id AND l.status = 'held') AS held
+    rows = con.execute("""SELECT r.*, (SELECT count(*) FROM board_lines l WHERE l.recording_id = r.id AND l.status = 'held') AS held,
+                            (SELECT count(*) FROM board_lines l WHERE l.recording_id = r.id AND l.status = 'ready') AS unsent
                           FROM recordings r WHERE member_id = ? ORDER BY created_at DESC""", (member_id,)).fetchall()
-    return [{"id": r["id"], "created_at": r["created_at"], "status": r["status"], "error": r["error"], "held": r["held"],
+    return [{"id": r["id"], "created_at": r["created_at"], "status": r["status"], "error": r["error"], "held": r["held"], "unsent": r["unsent"],
              "playable": r["playback_path"] is not None, "can_retry": r["status"] == "failed" and r["error"] not in FINAL}
             for r in rows]
 
 
 def lines(con, recording_id):
-    got = {}
-    for r in con.execute("""SELECT line_id, person_id FROM line_people JOIN board_lines l ON l.id = line_id
+    """has: who has the line on their card now. people: who it is for; on a work board it may still wait for Send all."""
+    got, has = {}, {}
+    for r in con.execute("""SELECT line_id, person_id, delivered_at FROM line_people JOIN board_lines l ON l.id = line_id
                             WHERE recording_id = ? AND taken_back_at IS NULL""", (recording_id,)):
         got.setdefault(r["line_id"], []).append(r["person_id"])
-    return [{"id": r["id"], "text": r["text"], "people": got.get(r["id"], []), "status": r["status"], "why": r["why"],
+        if r["delivered_at"] is not None:
+            has.setdefault(r["line_id"], []).append(r["person_id"])
+    return [{"id": r["id"], "text": r["text"], "people": got.get(r["id"], []), "has": has.get(r["id"], []), "status": r["status"], "why": r["why"],
              "named": r["named"], "clip_url": f"/api/lines/{r['id']}/clip"}
             for r in con.execute("SELECT * FROM board_lines WHERE recording_id = ? ORDER BY number", (recording_id,))]
 

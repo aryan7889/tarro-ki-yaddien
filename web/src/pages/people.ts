@@ -8,7 +8,7 @@ export const TYPES: { id: ConversationType; label: string; about: string }[] = [
   { id: 'memory', label: 'Memory conversation', about: 'Everyone tells the same memory, each alone. Then each person sees what they missed.' },
   { id: 'family', label: 'Family board', about: 'One person speaks about many. Each person privately gets only their own part.' },
   { id: 'friends', label: 'Friends board', about: 'Like a family board, for friends.' },
-  { id: 'work', label: 'Work board', about: 'Private feedback for each person. It needs a login, which is not ready yet.' },
+  { id: 'work', label: 'Work board', about: 'You record one feedback note. After your check, each person gets only their own part. Everyone needs a login.' },
 ];
 export const typeLabel = (type: ConversationType) => TYPES.find((t) => t.id === type)!.label;
 
@@ -23,7 +23,7 @@ export const memberStatus = (m: Member, type: ConversationType) =>
   !m.joined ? 'Not joined yet' : type !== 'memory' ? 'Joined' : { not_recorded: 'Not recorded', recording: 'Recording', processing: 'Processing', ready: 'Postcard ready', saved: 'Story saved', failed: 'Failed' }[m.status];
 
 const STATUS: Record<string, string> = { recording: 'Recording', processing: 'Processing', ready: 'Ready' };
-export const conversationStatus = (c: Conversation) => (c.type === 'memory' ? STATUS[c.status] ?? c.status : typeLabel(c.type));
+export const conversationStatus = (c: Conversation) => (c.locked ? 'Log in' : c.type === 'memory' ? STATUS[c.status] ?? c.status : typeLabel(c.type));
 
 /** Links can be read only once, when they are made. They stay here until the page is reloaded. */
 const links = new Map<string, JoinLink>();

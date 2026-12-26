@@ -28,7 +28,7 @@ CREATE TABLE IF NOT EXISTS members (
   person_id TEXT NOT NULL REFERENCES people(id), join_token_hash TEXT UNIQUE,
   status TEXT NOT NULL DEFAULT 'not_recorded', joined_at REAL, UNIQUE (conversation_id, person_id));
 
--- There are no passwords: a phone or browser is known by a secret cookie. person_id is its owner's own profile.
+-- A phone or browser is known by a secret cookie. Only work boards also need a password. person_id is its owner's own profile.
 CREATE TABLE IF NOT EXISTS devices (
   id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE, person_id TEXT REFERENCES people(id), created_at REAL NOT NULL);
 
@@ -37,6 +37,14 @@ CREATE TABLE IF NOT EXISTS device_members (
   device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
   member_id TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
   opened_at REAL NOT NULL, PRIMARY KEY (device_id, member_id));
+
+-- The password of a person on work boards, and the devices where they are logged in now. See server/login.py.
+CREATE TABLE IF NOT EXISTS logins (
+  person_id TEXT PRIMARY KEY REFERENCES people(id), salt BLOB NOT NULL, hash BLOB NOT NULL,
+  wrong INTEGER NOT NULL DEFAULT 0, wait_until REAL NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS logins_open (
+  device_id TEXT NOT NULL REFERENCES devices(id) ON DELETE CASCADE, person_id TEXT NOT NULL REFERENCES people(id),
+  ends_at REAL NOT NULL, PRIMARY KEY (device_id, person_id));
 
 -- status: processing, ready or failed; "saved" is a story kept before the app could find points. title names the
 -- story and comes with its points. A member's newest recording is the one that counts.

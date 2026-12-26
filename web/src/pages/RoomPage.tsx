@@ -1,6 +1,7 @@
 import { UserPlus } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { api, ApiError, messageOf, type Conversation, type SavedPerson } from '../api';
+import { LoginForm } from '../components/LoginForm';
 import { MemoryWall } from '../components/MemoryWall';
 import { Modal } from '../components/Modal';
 import { ParticipantCard } from '../components/ParticipantCard';
@@ -10,6 +11,7 @@ import { CardInbox } from './CardInbox';
 import { Invites } from './Invites';
 import { ListLink, Message, Page } from './Page';
 import { PeoplePicker } from './PeoplePicker';
+import { LogOut, WorkRoom } from './WorkRoom';
 import { StoryRoom } from './StoryRoom';
 import { asParticipant, memberStatus, rememberLink, typeLabel } from './people';
 
@@ -34,9 +36,13 @@ export function RoomPage({ id }: { id: string }) {
   if (problem instanceof ApiError && problem.status === 404) {
     return <Message title="This conversation can’t be opened here"><p>Open the private link you were sent. If it does not work, ask for a new one.</p></Message>;
   }
+  if (problem instanceof ApiError && problem.status === 401) {
+    return <Page action={<ListLink />}><LoginForm title="Work board" fresh={false} onLogin={(password) => api.login(id, password).then(load)} /></Page>;
+  }
   if (!room) return problem ? <Message title="The conversation could not be loaded"><p>{messageOf(problem)}</p></Message> : <Page><main /></Page>;
 
   const me = room.members.find((m) => m.id === room.me)!;
+  if (room.type === 'work' && !room.is_host) return <WorkRoom room={room} />;
   const joined = room.members.filter((m) => m.joined).length;
   const deck = (
     <>
@@ -57,7 +63,7 @@ export function RoomPage({ id }: { id: string }) {
   return (
     <div className="room" data-type={room.type}>
       <div className="studio">
-        <Page title={room.title} action={<><span className="room-type">{typeLabel(room.type)}</span><ListLink /></>}>
+        <Page title={room.title} action={<><span className="room-type">{typeLabel(room.type)}</span>{room.type === 'work' && <LogOut />}<ListLink /></>}>
           <main>
             <StoryRoom key={me.id} room={room} me={me} onChanged={load}>{deck}</StoryRoom>
             {room.type === 'memory' ? (
@@ -67,7 +73,7 @@ export function RoomPage({ id }: { id: string }) {
               </>
             ) : (
               <>
-                <CardInbox key={`cards-${me.id}`} boardId={room.id} heading="For you" />
+                {room.type !== 'work' && <CardInbox key={`cards-${me.id}`} boardId={room.id} heading="For you" />}
                 <BoardNotes key={me.id} room={room} onAddPerson={() => setAdding(true)} />
               </>
             )}

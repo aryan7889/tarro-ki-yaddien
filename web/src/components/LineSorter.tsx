@@ -14,6 +14,8 @@ interface Props {
   onMove(lineId: string, personIds: string[]): Promise<unknown>;
   /** Left out for anyone who may not add people. */
   onAddPerson?(): void;
+  /** On a work board a choice waits for Send all. */
+  waits?: boolean;
 }
 
 function reason({ why, named }: BoardLine) {
@@ -24,7 +26,7 @@ function reason({ why, named }: BoardLine) {
 }
 
 /** Every line of one note and who it is for. Only the speaker sees this. Held lines wait for them. */
-export function LineSorter({ lines, people, onMove, onAddPerson }: Props) {
+export function LineSorter({ lines, people, onMove, onAddPerson, waits = false }: Props) {
   const [choosing, setChoosing] = useState<BoardLine | null>(null);
   const gets = (line: BoardLine) => people.filter((p) => line.people.includes(p.id));
   return (
@@ -51,7 +53,7 @@ export function LineSorter({ lines, people, onMove, onAddPerson }: Props) {
         })}
       </ol>
       {choosing && (
-        <Chooser line={choosing} people={people} onClose={() => setChoosing(null)}
+        <Chooser waits={waits} line={choosing} people={people} onClose={() => setChoosing(null)}
           onAddPerson={onAddPerson && (() => { setChoosing(null); onAddPerson(); })}
           onSave={async (ids) => { await onMove(choosing.id, ids); setChoosing(null); }} />
       )}
@@ -66,15 +68,15 @@ function Receivers({ held, chosen, all }: { held: boolean; chosen: Person[]; all
   return <>{chosen.map((p) => <span key={p.id} className="receiver"><i><Portrait person={face(p)} /></i> {p.name}</span>)}</>;
 }
 
-function Chooser({ line, people, onSave, onClose, onAddPerson }: {
-  line: BoardLine; people: Person[]; onSave(ids: string[]): Promise<unknown>; onClose(): void; onAddPerson?(): void;
+function Chooser({ waits, line, people, onSave, onClose, onAddPerson }: {
+  waits: boolean; line: BoardLine; people: Person[]; onSave(ids: string[]): Promise<unknown>; onClose(): void; onAddPerson?(): void;
 }) {
   const [ids, setIds] = useState(line.people);
   const [busy, setBusy] = useState(false);
   const save = async (chosen: string[]) => { setBusy(true); await onSave(chosen); setBusy(false); };
   const everyone = ids.length === people.length;
-  const delivered = line.status === 'delivered';
-  const losing = delivered ? people.filter((p) => line.people.includes(p.id) && !ids.includes(p.id)) : [];
+  const delivered = line.has.length > 0;
+  const losing = delivered ? people.filter((p) => line.has.includes(p.id) && !ids.includes(p.id)) : [];
   return (
     <Modal label="Who may hear this?" className="narrow" onClose={onClose}>
       <h2>Who may hear this?</h2>
@@ -103,7 +105,7 @@ function Chooser({ line, people, onSave, onClose, onAddPerson }: {
         : <p className="sorted-lost">It is on their card now. If you take it back it disappears, but they may already have heard it.</p>)}
       <div className="modal-actions">
         <button type="button" className="btn" disabled={busy} onClick={() => void save([])}>{delivered ? 'Take back' : 'Nobody'}</button>
-        <button type="button" className="btn primary" disabled={busy || !ids.length} onClick={() => void save(ids)}>{delivered ? 'Save' : 'Send'}</button>
+        <button type="button" className="btn primary" disabled={busy || !ids.length} onClick={() => void save(ids)}>{delivered || waits ? 'Save' : 'Send'}</button>
       </div>
     </Modal>
   );

@@ -4,6 +4,7 @@ import { api, ApiError, messageOf, type PrivateCard } from '../api';
 import { Modal } from '../components/Modal';
 import { Link, roomPath } from '../router';
 import { PrivateScrapbook } from '../scrapbook/Private';
+import { PlainCard } from './PlainCard';
 import { ListLink, Message, Page } from './Page';
 
 const REFRESH_MS = 5000;
@@ -34,15 +35,15 @@ export function CardPage({ id }: { id: string }) {
   };
 
   if (problem instanceof ApiError && problem.status === 404) {
-    return <Message title="This card can’t be opened here"><p>It may be for someone else, or it is no longer there.</p><ListLink /></Message>;
+    return <Message title="This card can’t be opened here"><p>It may be for someone else, it may be gone, or you need to log in to its work board first.</p><ListLink /></Message>;
   }
   if (!card) return problem ? <Message title="The card could not be loaded"><p>{messageOf(problem)}</p></Message> : <Page><main /></Page>;
 
-  const { design } = card, group = card.type === 'friends' ? 'friends' : 'family', designing = design?.status === 'designing';
+  const { design } = card, work = card.type === 'work', group = card.type === 'friends' ? 'friends' : 'family', designing = design?.status === 'designing';
   return (
     <Page title={card.title} action={<ListLink />}>
       <main className="card-page">
-        <PrivateScrapbook card={card} />
+        {work ? <PlainCard card={card} /> : <PrivateScrapbook card={card} />}
         <div className="card-share">
           {!card.mine ? <p><Users size={18} aria-hidden="true" /> {card.receiver.name} shared this card with everyone on the board.</p>
             : card.shared ? (
@@ -55,7 +56,7 @@ export function CardPage({ id }: { id: string }) {
             ) : (
               <>
                 <p><Lock size={18} aria-hidden="true" /> Only you can open this card. {card.sender.name} knows what was said to you.</p>
-                <button type="button" className="btn small" disabled={busy} onClick={() => setAsking(true)}>Share with {group}</button>
+                {!work && <button type="button" className="btn small" disabled={busy} onClick={() => setAsking(true)}>Share with {group}</button>}
               </>
             )}
           {card.mine && design && design.remakes_left > 0 && (

@@ -9,22 +9,22 @@ export function Invites({ conversation }: { conversation: Conversation }) {
   return (
     <section className="invites" aria-labelledby="invites-title">
       <div className="deck-head"><h2 id="invites-title">Private links</h2></div>
-      <p className="hint">Send each person their own link. Whoever opens it joins as that person.</p>
-      <ul>{conversation.members.map((m) => <Invite key={m.id} member={m} mine={m.id === conversation.me} title={conversation.title} />)}</ul>
+      <p className="hint">Send each person their own link. {conversation.type === 'work' ? 'They choose their own password when they first open it. After that the link alone opens nothing.' : 'Whoever opens it joins as that person.'}</p>
+      <ul>{conversation.members.map((m) => <Invite key={m.id} member={m} mine={m.id === conversation.me} work={conversation.type === 'work'} title={conversation.title} />)}</ul>
     </section>
   );
 }
 
-function Invite({ member, mine, title }: { member: Member; mine: boolean; title: string }) {
+function Invite({ member, mine, work, title }: { member: Member; mine: boolean; work: boolean; title: string }) {
   const [link, setLink] = useState(() => linkFor(member.id));
   const [copied, setCopied] = useState(false);
   const [problem, setProblem] = useState('');
   const box = useRef<HTMLInputElement>(null);
   const { name } = member.person;
 
-  const make = async () => {
+  const make = async (forget = false) => {
     setProblem('');
-    try { const made = await api.newLink(member.id); rememberLink(made); setLink(made); } catch (e) { setProblem(messageOf(e)); }
+    try { const made = await api.newLink(member.id, forget); rememberLink(made); setLink(made); } catch (e) { setProblem(messageOf(e)); }
   };
   const copy = async () => {
     // Browsers allow the clipboard only on secure pages. Elsewhere the older way still works.
@@ -58,7 +58,10 @@ function Invite({ member, mine, title }: { member: Member; mine: boolean; title:
           </button>
         </div>
       ) : (
-        <button type="button" className="btn small" aria-label={`New link for ${name}`} onClick={() => void make()}><Link2 size={16} aria-hidden="true" /> New link</button>
+        <div className="invite-actions">
+          {work && !mine && member.joined && <button type="button" className="btn small" aria-label={`Reset the password of ${name}`} title="They are logged out and choose a new password with a new link" onClick={() => void make(true)}>Reset password</button>}
+          <button type="button" className="btn small" aria-label={`New link for ${name}`} onClick={() => void make()}><Link2 size={16} aria-hidden="true" /> New link</button>
+        </div>
       )}
     </li>
   );
